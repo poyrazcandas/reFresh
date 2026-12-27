@@ -26,7 +26,6 @@ final class TrackerStore: ObservableObject {
     private var highlightWorkItem: DispatchWorkItem?
     private var rolloverTimer: Timer?
     private var clockTimer: Timer?
-    private var sessionTimer: Timer?
     private let fileURL: URL
     private let tempURL: URL
     private let backupURL: URL
@@ -158,45 +157,25 @@ final class TrackerStore: ObservableObject {
             phase: autoPhase,
             hour: Calendar.current.component(.hour, from: now),
             completed: Set(log(for: dateKey).completedHabitIds),
-            recent: recent
+            recent: recent,
+            known: Set(data.logs.values.flatMap(\.completedHabitIds))
         )
     }
 
     // MARK: Guided sessions
 
-    func startSession(_ rite: Rite, easy: Bool) {
-        let minutes = easy ? rite.guide.easyMinutes : rite.guide.minutes
-        session = RiteSession(riteId: rite.id, dateKey: todayKey, easy: easy, duration: Double(minutes) * 60, runningSince: Date())
-        scheduleSessionEnd()
-        // The timer lives on today's page, wherever it was started.
+    func startSession(_ rite: Rite) {
+        session = RiteSession(riteId: rite.id, dateKey: todayKey)
+        // The session lives on today's page, wherever it was started.
         openDay(todayKey)
     }
 
-    func toggleSessionPause() {
-        guard var current = session else { return }
-        if current.isPaused {
-            current.runningSince = Date()
-        } else {
-            current.banked = current.elapsed(at: Date())
-            current.runningSince = nil
-        }
-        session = current
-        scheduleSessionEnd()
+    func moveSession(by offset: Int) {
+        guard let current = session, let rite = RiteCatalog.rite(id: current.riteId) else { return }
+        session?.step = min(max(0, current.step + offset), max(0, rite.guide.steps.count - 1))
     }
 
-    func endSession() {
-        sessionTimer?.invalidate()
-        session = nil
-    }
-
-    /// Only a sound: the user decides whether it counted.
-    private func scheduleSessionEnd() {
-        sessionTimer?.invalidate()
-        guard let session, !session.isPaused, session.remaining(at: Date()) > 0 else { return }
-        sessionTimer = Timer.scheduledTimer(withTimeInterval: session.remaining(at: Date()), repeats: false) { _ in
-            NSSound(named: "Glass")?.play()
-        }
-    }
+    func endSession() { session = nil }
 
     func setNextDayPlan(_ text: String, dateKey: String? = nil) {
         let key = dateKey ?? selectedDateKey

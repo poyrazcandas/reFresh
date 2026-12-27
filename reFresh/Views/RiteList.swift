@@ -7,21 +7,74 @@ struct RiteGroup: View {
     @Binding var hovered: String?
     var onToggle: (Rite) -> Void
     @EnvironmentObject private var store: TrackerStore
+    /// Categories the user has folded away, as "slot.category" separated by commas.
+    @AppStorage("foldedCategories") private var folded = "weather.weather"
 
     var body: some View {
         let rites = RiteCatalog.rites(slot: slot)
         VStack(alignment: .leading, spacing: 1) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(title).font(.display(13))
-                Spacer()
-                status(rites)
-            }
-            .padding(.horizontal, 8)
-            .padding(.bottom, 5)
-            ForEach(rites) { rite in
-                RiteRow(rite: rite, checked: completed.contains(rite.id), hovered: $hovered) { onToggle(rite) }
+            if slot == .weather {
+                // Folded, it still shows what is marked.
+                foldButton(.weather) {
+                    Text(title).font(.display(13))
+                    chevron(.weather)
+                    Spacer()
+                    status(rites)
+                }
+                rows(rites, .weather)
+            } else {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(title).font(.display(13))
+                    Spacer()
+                    status(rites)
+                }
+                .padding(.horizontal, 8)
+                ForEach(RiteCatalog.grouped(rites), id: \.category) { group in
+                    foldButton(group.category) {
+                        Text(group.category.title)
+                        chevron(group.category)
+                        Spacer()
+                        let kept = group.rites.filter { completed.contains($0.id) }.count
+                        Text(kept == 0 ? "\(group.rites.count)" : "\(kept) of \(group.rites.count)").monospacedDigit()
+                    }
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(AppTheme.mutedText)
+                    rows(group.rites, group.category)
+                }
             }
         }
+    }
+
+    private func rows(_ rites: [Rite], _ category: RiteCategory) -> some View {
+        ForEach(isFolded(category) ? rites.filter { completed.contains($0.id) } : rites) { rite in
+            RiteRow(rite: rite, checked: completed.contains(rite.id), hovered: $hovered) { onToggle(rite) }
+        }
+    }
+
+    private func key(_ category: RiteCategory) -> String { "\(slot.rawValue).\(category.rawValue)" }
+    private func isFolded(_ category: RiteCategory) -> Bool { folded.split(separator: ",").contains { $0 == key(category) } }
+
+    private func chevron(_ category: RiteCategory) -> some View {
+        Image(systemName: "chevron.right")
+            .font(.system(size: 8, weight: .bold))
+            .foregroundStyle(AppTheme.mutedText)
+            .rotationEffect(.degrees(isFolded(category) ? 0 : 90))
+    }
+
+    private func foldButton<Label: View>(_ category: RiteCategory, @ViewBuilder label: () -> Label) -> some View {
+        Button {
+            var keys = folded.split(separator: ",").map(String.init)
+            if isFolded(category) { keys.removeAll { $0 == key(category) } } else { keys.append(key(category)) }
+            folded = keys.joined(separator: ",")
+        } label: {
+            HStack(spacing: 6, content: label)
+                .padding(.horizontal, 8)
+                .frame(height: 28)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(category.title)
+        .accessibilityValue(isFolded(category) ? "Folded" : "Open")
     }
 
     @ViewBuilder

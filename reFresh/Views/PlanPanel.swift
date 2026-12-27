@@ -51,7 +51,10 @@ struct PlanPanel: View {
     private func block(_ slot: RiteSlot, _ rites: [Rite], _ completed: Set<String>) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             heading(slot.title, "\(rites.filter { completed.contains($0.id) }.count) of \(rites.count)")
-            ForEach(rites) { row($0, completed) }
+            ForEach(RiteCatalog.grouped(rites), id: \.category) { group in
+                CategoryCaption(category: group.category)
+                ForEach(group.rites) { row($0, completed) }
+            }
         }
     }
 
@@ -61,10 +64,8 @@ struct PlanPanel: View {
             Spacer()
             if let count { Text(count).monospacedDigit() }
         }
-        .font(.system(size: 12, weight: .medium))
-        .foregroundStyle(AppTheme.mutedText)
+        .font(.system(size: 13, weight: .semibold))
         .padding(.horizontal, 8)
-        .padding(.bottom, 3)
     }
 
     private func row(_ rite: Rite, _ completed: Set<String>) -> some View {
@@ -94,10 +95,9 @@ struct PlanPanel: View {
                         .foregroundStyle(done || aside ? AppTheme.mutedText : AppTheme.text)
                         .lineLimit(1)
                     Spacer(minLength: 4)
-                    Text(aside ? "Not today" : GuideFormat.minutes(plan.minutes(rite)))
-                        .font(.system(size: 11).monospacedDigit())
-                        .foregroundStyle(AppTheme.mutedText)
-                        .fixedSize()
+                    if aside {
+                        Text("Not today").font(.system(size: 11)).foregroundStyle(AppTheme.mutedText).fixedSize()
+                    }
                 }
                 .padding(.trailing, 8)
                 .frame(height: 32)

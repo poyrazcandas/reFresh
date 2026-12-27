@@ -31,14 +31,17 @@ struct GuideButtonLabel: View {
     }
 }
 
-enum GuideFormat {
-    static func minutes(_ total: Int) -> String {
-        guard total >= 60 else { return "\(total) min" }
-        return total % 60 == 0 ? "\(total / 60) h" : "\(total / 60) h \(total % 60) min"
-    }
+/// The small heading over one kind of rite.
+struct CategoryCaption: View {
+    var category: RiteCategory
 
-    static func clock(_ seconds: TimeInterval) -> String {
-        let whole = Int(seconds.rounded(.up))
-        return String(format: "%d:%02d", whole / 60, whole % 60)
+    var body: some View {
+        Text(category.title)
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(AppTheme.mutedText)
+            .padding(.horizontal, 8)
+            .padding(.top, 7)
+            .padding(.bottom, 2)
+            .accessibilityAddTraits(.isHeader)
     }
 }

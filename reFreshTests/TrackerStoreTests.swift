@@ -73,6 +73,18 @@ final class TrackerStoreTests: XCTestCase {
         XCTAssertNil(store.log(for: "2026-12-20").plan)
     }
 
+    func testSessionStaysInsideItsSteps() async throws {
+        let store = try await openStore()
+        let rite = try XCTUnwrap(RiteCatalog.rite(id: "rite.walk"))
+        store.startSession(rite)
+        store.moveSession(by: -1)
+        XCTAssertEqual(store.session?.step, 0)
+        for _ in 0..<9 { store.moveSession(by: 1) }
+        XCTAssertEqual(store.session?.step, rite.guide.steps.count - 1)
+        store.toggleHabit(rite.id)
+        XCTAssertNil(store.session, "Ticking the rite ends its session")
+    }
+
     func testAPlanThatCannotBeReadDoesNotLoseTheDay() async throws {
         let json = #"{"logs":{"2026-12-20":{"date":"2026-12-20","completedHabitIds":["rite.bed"],"rating":7,"plan":{"aim":"future"}}}}"#
         try Data(json.utf8).write(to: trackerURL)

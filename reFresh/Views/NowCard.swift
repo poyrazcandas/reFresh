@@ -56,9 +56,10 @@ struct NowCard: View {
                     HStack(alignment: .firstTextBaseline) {
                         Text(rite.title).font(.display(18)).lineLimit(1).minimumScaleFactor(0.8)
                         Spacer()
-                        Text(GuideFormat.minutes(log.activePlan?.minutes(rite) ?? guide.minutes))
-                            .font(.system(size: 13).monospacedDigit())
+                        Text(rite.category.title)
+                            .font(.system(size: 12))
                             .foregroundStyle(AppTheme.mutedText)
+                            .fixedSize()
                     }
                     Text(gentle ? "Easy version today: \(guide.easy)" : reason)
                         .font(.system(size: 13))
@@ -67,10 +68,9 @@ struct NowCard: View {
                 }
             }
             HStack(spacing: 8) {
-                if guide.timed {
-                    GuideButton(title: gentle ? "Start easy" : "Start", symbol: "play.fill", role: .primary) {
-                        store.startSession(rite, easy: gentle)
-                    }
+                // On a light day the easy version is a single step, so there is nothing to walk through.
+                if guide.guided && !gentle {
+                    GuideButton(title: "Start", symbol: "play.fill", role: .primary) { store.startSession(rite) }
                     GuideButton(title: "Done", symbol: "checkmark") { onToggle(rite) }
                 } else {
                     GuideButton(title: "Mark done", symbol: "checkmark", role: .primary) { onToggle(rite) }
@@ -92,12 +92,16 @@ struct NowCard: View {
     private func swapMenu(_ rite: Rite) -> some View {
         let options = log.activePlan.map { PlanMaker.alternatives(to: rite, plan: $0, context: store.planContext(for: log.date)) } ?? []
         return Menu {
-            ForEach(options.prefix(5)) { option in
-                Button("\(option.title), \(GuideFormat.minutes(log.activePlan?.minutes(option) ?? option.guide.minutes))") {
-                    guard var plan = log.plan else { return }
-                    plan.riteIds = plan.riteIds.map { $0 == rite.id ? option.id : $0 }
-                    plan.setAsideIds.removeAll { $0 == option.id }
-                    store.setPlan(plan)
+            ForEach(RiteCatalog.grouped(Array(options.prefix(12))), id: \.category) { group in
+                Section(group.category.title) {
+                    ForEach(group.rites) { option in
+                        Button(option.title) {
+                            guard var plan = log.plan else { return }
+                            plan.riteIds = plan.riteIds.map { $0 == rite.id ? option.id : $0 }
+                            plan.setAsideIds.removeAll { $0 == option.id }
+                            store.setPlan(plan)
+                        }
+                    }
                 }
             }
         } label: {
@@ -157,50 +161,43 @@ private struct SessionPanel: View {
     var onFinish: () -> Void
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { timeline in
-            let now = max(timeline.date, session.runningSince ?? .distantPast)
-            let finished = session.remaining(at: now) <= 0
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .top, spacing: 14) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(rite.title).font(.display(18)).lineLimit(1).minimumScaleFactor(0.8)
-                        Text(cue(now, finished))
-                            .font(.system(size: 14))
-                            .foregroundStyle(finished ? AppTheme.cyan : AppTheme.text)
-                            .lineLimit(2, reservesSpace: true)
-                    }
-                    Spacer(minLength: 0)
-                    Text(GuideFormat.clock(session.remaining(at: now)))
-                        .font(.display(30, weight: .bold).monospacedDigit())
-                        .foregroundStyle(session.isPaused && !finished ? AppTheme.mutedText : AppTheme.text)
-                        .accessibilityLabel("Time left")
-                }
-                Capsule().fill(AppTheme.raised).frame(height: 4)
-                    .overlay(alignment: .leading) {
-                        GeometryReader { geo in
-                            Capsule().fill(AppTheme.cyan)
-                                .frame(width: geo.size.width * CGFloat(session.elapsed(at: now) / max(1, session.duration)))
-                        }
-                    }
-                    .accessibilityHidden(true)
-                HStack(spacing: 8) {
-                    GuideButton(title: finished ? "Keep it" : "Done early", symbol: "checkmark", role: finished ? .primary : .secondary, action: onFinish)
-                    if !finished {
-                        GuideButton(title: session.isPaused ? "Resume" : "Pause", symbol: session.isPaused ? "play.fill" : "pause.fill") {
-                            store.toggleSessionPause()
-                        }
-                    }
+        let steps = rite.guide.steps
+        let last = session.step >= steps.count - 1
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(rite.title).font(.system(size: 13, weight: .medium)).foregroundStyle(AppTheme.mutedText)
                     Spacer()
-                    GuideButton(title: "Stop", role: .quiet) { store.endSession() }
-                        .help("End the timer without marking the rite as done")
+                    Text("Step \(session.step + 1) of \(steps.count)")
+                        .font(.system(size: 12).monospacedDigit())
+                        .foregroundStyle(AppTheme.mutedText)
+                }
+                Text(steps.indices.contains(session.step) ? steps[session.step] : rite.detail)
+                    .font(.system(size: 16, weight: .medium))
+                    .lineLimit(2, reservesSpace: true)
+                    .minimumScaleFactor(0.85)
+            }
+            HStack(spacing: 4) {
+                ForEach(steps.indices, id: \.self) { index in
+                    Capsule().fill(index <= session.step ? AppTheme.cyan : AppTheme.raised).frame(height: 4)
                 }
             }
+            .animation(.easeOut(duration: 0.2), value: session.step)
+            .accessibilityHidden(true)
+            HStack(spacing: 8) {
+                if last {
+                    GuideButton(title: "Finish", symbol: "checkmark", role: .primary, action: onFinish)
+                } else {
+                    GuideButton(title: "Next step", symbol: "arrow.right", role: .primary) { store.moveSession(by: 1) }
+                }
+                if session.step > 0 {
+                    GuideButton(title: "Back") { store.moveSession(by: -1) }
+                }
+                Spacer()
+                if !last { GuideButton(title: "Mark done", role: .quiet, action: onFinish) }
+                GuideButton(title: "Stop", role: .quiet) { store.endSession() }
+                    .help("Leave without marking the rite as done")
+            }
         }
-    }
-
-    private func cue(_ now: Date, _ finished: Bool) -> String {
-        if finished { return "That's the time. Finish up when you're ready." }
-        if session.easy { return rite.guide.easy }
-        return rite.guide.step(at: session.elapsed(at: now) / 60)?.text ?? rite.detail
     }
 }

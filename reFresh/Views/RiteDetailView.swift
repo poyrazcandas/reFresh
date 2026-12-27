@@ -5,7 +5,7 @@ struct RiteDetailView: View {
     @EnvironmentObject private var store: TrackerStore
     var rite: Rite
     var log: DailyLog
-    /// Timers and plan changes only make sense for today.
+    /// Sessions and plan changes only make sense for today.
     var isToday: Bool
     var onToggle: (Rite) -> Void
     var onStart: () -> Void = {}
@@ -18,7 +18,7 @@ struct RiteDetailView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(rite.title).font(.display(15)).fixedSize(horizontal: false, vertical: true)
                     if !rite.negative {
-                        Text(GuideFormat.minutes(guide.minutes)).font(.system(size: 12)).foregroundStyle(AppTheme.mutedText)
+                        Text("\(rite.slot.title), \(rite.category.title.lowercased())").font(.system(size: 12)).foregroundStyle(AppTheme.mutedText)
                     }
                 }
             }
@@ -31,15 +31,12 @@ struct RiteDetailView: View {
                             .font(.system(size: 12, weight: .semibold).monospacedDigit())
                             .foregroundStyle(AppTheme.cyan)
                             .frame(width: 10, alignment: .trailing)
-                        Text(step.text).fixedSize(horizontal: false, vertical: true)
+                        Text(step).fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
-                        if step.minutes > 0 {
-                            Text("\(step.minutes) min").font(.system(size: 11).monospacedDigit()).foregroundStyle(AppTheme.mutedText).fixedSize()
-                        }
                     }
                 }
             }
-            section(rite.negative ? "If that is too much" : "On a bad day, \(GuideFormat.minutes(guide.easyMinutes))") {
+            section(rite.negative ? "If that is too much" : "On a bad day") {
                 Text(guide.easy).fixedSize(horizontal: false, vertical: true)
             }
             section("Your history") { history }
@@ -57,17 +54,26 @@ struct RiteDetailView: View {
     }
 
     private var effects: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: 6, alignment: .leading)], alignment: .leading, spacing: 6) {
-            ForEach(rite.effects.nonZero, id: \.stat) { effect in
-                let tone = effect.stat.isGood(effect.value) ? AppTheme.cyan : AppTheme.magenta
-                Text("\(effect.value.signed) \(effect.stat.shortName)")
-                    .font(.system(size: 11, weight: .medium).monospacedDigit())
-                    .foregroundStyle(tone)
-                    .fixedSize()
-                    .padding(.horizontal, 8)
-                    .frame(height: 22)
-                    .background(tone.opacity(0.10), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) { chips(rite.effects.nonZero) }
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) { chips(Array(rite.effects.nonZero.prefix(2))) }
+                HStack(spacing: 6) { chips(Array(rite.effects.nonZero.dropFirst(2).prefix(2))) }
+                HStack(spacing: 6) { chips(Array(rite.effects.nonZero.dropFirst(4))) }
             }
+        }
+    }
+
+    private func chips(_ effects: [(stat: Stat, value: Int)]) -> some View {
+        ForEach(effects, id: \.stat) { effect in
+            let tone = effect.stat.isGood(effect.value) ? AppTheme.cyan : AppTheme.magenta
+            Text("\(effect.value.signed) \(effect.stat.shortName)")
+                .font(.system(size: 11, weight: .medium).monospacedDigit())
+                .foregroundStyle(tone)
+                .fixedSize()
+                .padding(.horizontal, 8)
+                .frame(height: 22)
+                .background(tone.opacity(0.10), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
         }
     }
 
@@ -103,14 +109,10 @@ struct RiteDetailView: View {
     private func actions(_ guide: RiteGuide) -> some View {
         let done = log.completedHabitIds.contains(rite.id)
         VStack(alignment: .leading, spacing: 8) {
-            if isToday && guide.timed && !done && store.session == nil {
-                HStack(spacing: 8) {
-                    let gentle = log.activePlan?.gentle == true
-                    GuideButton(title: GuideFormat.minutes(guide.minutes), symbol: "play.fill", role: gentle ? .secondary : .primary) { store.startSession(rite, easy: false); onStart() }
-                    GuideButton(title: "Easy, \(guide.easyMinutes) min", symbol: "play.fill", role: gentle ? .primary : .secondary) { store.startSession(rite, easy: true); onStart() }
-                }
-            }
             HStack(spacing: 8) {
+                if isToday && guide.guided && !done && store.session == nil {
+                    GuideButton(title: "Start", symbol: "play.fill", role: .primary) { store.startSession(rite); onStart() }
+                }
                 GuideButton(title: done ? "Undo" : (rite.negative ? "Mark" : "Done"), symbol: done ? "arrow.uturn.left" : "checkmark") { onToggle(rite) }
                 planAction
             }

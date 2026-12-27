@@ -6,6 +6,7 @@ struct CodexView: View {
     @State private var ranking: Stat?
     @State private var hovered: String?
     @State private var opened: String?
+    @State private var search = ""
 
     private let columnWidth: CGFloat = 78
 
@@ -13,9 +14,15 @@ struct CodexView: View {
         let kept = timesKept
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 0) {
-                Text(ranking.map { "Ranked by effect on \($0.name)" } ?? "Click a rite to read about it, or a stat to rank by it")
-                    .font(.system(size: 13))
-                    .foregroundStyle(AppTheme.mutedText)
+                HStack(spacing: 7) {
+                    Image(systemName: "magnifyingglass").font(.system(size: 11)).foregroundStyle(AppTheme.mutedText)
+                    TextField("Search rites", text: $search, prompt: Text("Search \(RiteCatalog.rites.count) rites").foregroundStyle(AppTheme.mutedText))
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 13))
+                }
+                .padding(.horizontal, 10)
+                .frame(width: 240, height: 28)
+                .background(AppTheme.raised, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                 Spacer()
                 ForEach(Stat.allCases) { stat in
                     Button { ranking = ranking == stat ? nil : stat } label: {
@@ -64,18 +71,29 @@ struct CodexView: View {
 
     private func ranked(_ stat: Stat) -> [Rite] {
         RiteCatalog.rites
-            .filter { $0.effects[stat] != 0 }
+            .filter { $0.effects[stat] != 0 && matches($0) }
             .sorted { stat.inverted ? $0.effects[stat] < $1.effects[stat] : $0.effects[stat] > $1.effects[stat] }
+    }
+
+    private func matches(_ rite: Rite) -> Bool {
+        let query = search.trimmingCharacters(in: .whitespaces)
+        return query.isEmpty || [rite.title, rite.category.title, rite.detail].contains { $0.localizedCaseInsensitiveContains(query) }
     }
 
     @ViewBuilder
     private func section(_ title: String, _ slot: RiteSlot, _ kept: [String: Int]) -> some View {
-        Text(title)
-            .font(.display(14))
-            .padding(.horizontal, 12)
-            .padding(.top, 16)
-            .padding(.bottom, 6)
-        ForEach(RiteCatalog.rites(slot: slot)) { row($0, kept[$0.id] ?? 0) }
+        let rites = RiteCatalog.rites(slot: slot).filter(matches)
+        if !rites.isEmpty {
+            Text(title)
+                .font(.display(14))
+                .padding(.horizontal, 12)
+                .padding(.top, 16)
+                .padding(.bottom, 2)
+            ForEach(RiteCatalog.grouped(rites), id: \.category) { group in
+                if slot != .weather { CategoryCaption(category: group.category).padding(.leading, 4) }
+                ForEach(group.rites) { row($0, kept[$0.id] ?? 0) }
+            }
+        }
     }
 
     private func row(_ rite: Rite, _ kept: Int) -> some View {

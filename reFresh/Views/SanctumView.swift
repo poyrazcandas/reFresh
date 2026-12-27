@@ -159,7 +159,7 @@ struct SanctumView: View {
                 if current.isEdit { draft = nil } else { store.showsAllRites = true }
             }
         }
-        PlannerPreview(draft: draftBinding, completed: completed, hovered: $hovered).frame(width: 300)
+        PlannerPreview(draft: draftBinding, context: context, completed: completed, hovered: $hovered).frame(width: 300)
     }
 
     private func projection(_ plan: DayPlan, _ log: DailyLog, _ stats: PlayerStatsSnapshot) -> [Stat: Int] {

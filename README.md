@@ -2,11 +2,11 @@
 
 A native macOS daily planner, evolved from [simply](https://github.com/poyrazcandas/simply). The rites are fixed. Checking them lights up a nervous system.
 
-**Sanctum** is the main screen, and it guides today one step at a time. Say how you slept, how much energy you have and what the day is for, and it suggests a plan of 6 to 15 rites that you can change. Then it shows the next rite with a reason, a timer where one helps, and an easy version for rough days. "All rites" (⌘L) brings back the full lists.
+**Sanctum** is the main screen, and it guides today one step at a time. Say how you slept, how much energy you have, how full the day should be and what belongs in it (sports, work, people and so on), and it suggests a varied plan that you can change. Then it shows the next rite with a reason, steps to walk through where they help, and an easy version for rough days. "All rites" (⌘L) brings back the full lists.
 
 The figure is the readout: each stat is labelled at the part of the body it lights (Focus in the brain, Energy at the heart, Discipline down the spine, Calm in the gut, Social in the arms, Body in the legs, Brain Fog around the head). Hover a rite to preview what it changes, click to keep it.
 
-**Codex** lists every rite against every stat. Click a rite for why, how and your own history with it, or a stat to rank by it.
+**Codex** lists every rite against every stat. Click a rite for why, how and your own history with it, or a stat to rank by it. Search finds rites by name or category.
 
 **Insights** shows the last year, what goes together with your better days, streaks and your day lines.
 
@@ -16,7 +16,9 @@ The figure is the readout: each stat is labelled at the part of the body it ligh
 - A day ends at 05:00, not midnight, so a night rite checked at 01:00 counts for the evening it belongs to.
 - With a plan, Day Readiness is the share of the plan you kept. Without one, it is 100% at 15 rites: 5 morning, 5 day and 5 night. Extra rites still raise the other stats.
 - "Not today" stops suggesting a rite but leaves it open, so skipping never raises the score.
-- The suggestion rules live in `Models/DayPlan.swift` and the text for each rite in `Models/RiteGuide.swift`. Nothing leaves your Mac.
+- Every rite belongs to a block (morning, day, night) and a category inside it. Categories fold in the full lists.
+- Activities that need gear or a venue are only suggested by themselves once you have done them. You can always add them.
+- The suggestion rules live in `Models/DayPlan.swift`. Rites and their texts are in `Models/RiteCatalog.swift`, `Models/RiteGuide.swift` and `Models/MoreRites.swift`. Nothing leaves your Mac.
 - Weather marks are negative. Rest days never break a streak.
 
 ## Shortcuts

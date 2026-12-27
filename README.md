@@ -1,0 +1,40 @@
+# reFresh
+
+A native macOS daily planner, evolved from [simply](https://github.com/poyrazcandas/simply). The rites are fixed. Checking them lights up a nervous system.
+
+**Sanctum** is the main screen. The figure is the readout: each stat is labelled at the part of the body it lights (Focus in the brain, Energy at the heart, Discipline down the spine, Calm in the gut, Social in the arms, Body in the legs, Brain Fog around the head). Hover a rite to preview what it changes, click to keep it.
+
+**Codex** lists every rite against every stat. Click a stat to rank the rites by it.
+
+**Insights** shows the last year, what goes together with your better days, streaks and your day lines.
+
+## How a day works
+
+- Morning rites open 05:00–11:59, day 12:00–19:59, night 20:00–04:59. Day rites are always visible, and Morning / Day / Night override the clock.
+- A day ends at 05:00, not midnight, so a night rite checked at 01:00 counts for the evening it belongs to.
+- Day Readiness is 100% at 15 rites: 5 morning, 5 day and 5 night. Extra rites still raise the other stats. The targets live in `Models/DailyProgress.swift`.
+- Weather marks are negative. Rest days never break a streak.
+
+## Shortcuts
+
+| Keys | Action |
+| --- | --- |
+| ⌘1 ⌘2 ⌘3 | Sanctum, Codex, Insights |
+| ⌘[ ⌘] ⌘T | Previous day, next day, today |
+| ⇧⌘M ⇧⌘D ⇧⌘N ⇧⌘A | Morning, day, night, follow the clock |
+| ⇧⌘E | Export tracker.json |
+
+## Running it
+
+Open `reFresh.xcodeproj` in Xcode and press Run. Needs macOS 14+.
+
+```
+xcodebuild -project reFresh.xcodeproj -scheme reFresh -configuration Debug -derivedDataPath build build
+open build/Build/Products/Debug/reFresh.app
+```
+
+## Data
+
+Everything lives in `~/Library/Application Support/reFresh/`. `tracker.json` is the live file and `tracker.backup.json` is a copy from the last clean launch. If `tracker.json` cannot be read it is kept as `tracker.unreadable-<time>.json` and the backup is restored.
+
+The first launch copies simply's tracker and never writes back to it. To run a debug build on a copy of the data, set `REFRESH_DATA_DIR` to another folder.

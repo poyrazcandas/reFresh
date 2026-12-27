@@ -1,0 +1,390 @@
+import Foundation
+import Combine
+import AppKit
+import UniformTypeIdentifiers
+
+@MainActor
+final class TrackerStore: ObservableObject {
+    @Published private(set) var data: TrackerData = .empty
+    @Published var selectedTab: AppTab = .daily
+    @Published var selectedDateKey: String = DateKeys.currentDayKey()
+    @Published var todayKey: String = DateKeys.currentDayKey()
+    /// Set when the last save failed or the saved file could not be read.
+    @Published var storageWarning: String?
+    @Published var loaded = false
+    @Published var todoNavigateDateKey: String?
+    @Published var now: Date = Date()
+    @Published var phaseOverride: DayPhase?
+
+    private let ioQueue = DispatchQueue(label: "refresh.tracker.io")
+    private var highlightWorkItem: DispatchWorkItem?
+    private var rolloverTimer: Timer?
+    private var clockTimer: Timer?
+    private let fileURL: URL
+    private let tempURL: URL
+    private let backupURL: URL
+
+    init() {
+        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
+        var dir = appSupport.appendingPathComponent("reFresh", isDirectory: true)
+        #if DEBUG
+        // Lets a test build run against a copy of the data.
+        if let override = ProcessInfo.processInfo.environment["REFRESH_DATA_DIR"], !override.isEmpty {
+            dir = URL(fileURLWithPath: override, isDirectory: true)
+        }
+        #endif
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        fileURL = dir.appendingPathComponent("tracker.json")
+        tempURL = dir.appendingPathComponent("tracker.json.tmp")
+        backupURL = dir.appendingPathComponent("tracker.backup.json")
+        loadFromDisk()
+        startTodayTracking()
+        startClock()
+    }
+
+    var habits: [Habit] { RiteCatalog.habits }
+    var autoPhase: DayPhase { DayPhase.automatic(at: now) }
+    var activePhase: DayPhase { phaseOverride ?? autoPhase }
+    var logs: [String: DailyLog] { data.logs }
+    var todos: [TodoItem] { data.todos }
+    var todoTags: [TodoTag] { data.todoTags }
+    var calendarSources: [CalendarSource] { data.calendarSources }
+
+    func log(for dateKey: String) -> DailyLog {
+        data.logs[dateKey] ?? DailyLog.blank(date: dateKey)
+    }
+
+    func displayLog(for dateKey: String) -> DailyLog {
+        var log = self.log(for: dateKey)
+        log.date = dateKey
+        log.completedHabitIds = log.completedHabitIds.filter { RiteCatalog.ids.contains($0) }
+        if let rating = log.rating {
+            log.rating = DailyLog.clampRating(rating)
+        }
+        log.fullTime = DateKeys.isFullTimeDay(dateKey)
+        return log
+    }
+
+    func previousDayPlan(for dateKey: String) -> String {
+        let previous = DateKeys.addDays(dateKey, -1)
+        return (data.logs[previous]?.nextDayPlan ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    func openDay(_ dateKey: String) {
+        selectedTab = .daily
+        changeDate(to: dateKey)
+    }
+
+    func changeDate(to next: String) {
+        flushPendingLogSave()
+        selectedDateKey = next
+    }
+
+    func shiftDate(_ delta: Int) {
+        changeDate(to: DateKeys.addDays(selectedDateKey, delta))
+    }
+
+    func goToToday() {
+        changeDate(to: todayKey)
+    }
+
+    func toggleHabit(_ habitId: String, dateKey: String? = nil) {
+        let key = dateKey ?? selectedDateKey
+        mutateLog(dateKey: key, immediate: true) { log in
+            if log.completedHabitIds.contains(habitId) {
+                log.completedHabitIds.removeAll { $0 == habitId }
+            } else {
+                log.completedHabitIds.append(habitId)
+            }
+        }
+    }
+
+    func setHighlight(_ text: String, dateKey: String? = nil) {
+        let key = dateKey ?? selectedDateKey
+        mutateLog(dateKey: key, immediate: false) { log in
+            log.highlight = text
+        }
+    }
+
+    /// Pass nil to clear the rating.
+    func setRating(_ rating: Int?, dateKey: String? = nil) {
+        let key = dateKey ?? selectedDateKey
+        mutateLog(dateKey: key, immediate: true) { log in
+            log.rating = rating.map(DailyLog.clampRating)
+        }
+    }
+
+    func setRest(_ rest: Bool, dateKey: String? = nil) {
+        let key = dateKey ?? selectedDateKey
+        mutateLog(dateKey: key, immediate: true) { log in
+            log.rest = rest
+        }
+    }
+
+    func setNextDayPlan(_ text: String, dateKey: String? = nil) {
+        let key = dateKey ?? selectedDateKey
+        mutateLog(dateKey: key, immediate: false) { log in
+            log.nextDayPlan = text
+        }
+    }
+
+    func exportTracker() {
+        flushPendingLogSave()
+        let snapshot = normalize(data)
+        let panel = NSSavePanel()
+        panel.canCreateDirectories = true
+        panel.nameFieldStringValue = "refresh-tracker.json"
+        panel.allowedContentTypes = [.json]
+        panel.begin { response in
+            guard response == .OK, let dest = panel.url else { return }
+            do {
+                let encoder = JSONEncoder()
+                encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+                let payload = try encoder.encode(snapshot)
+                try payload.write(to: dest, options: .atomic)
+            } catch {
+                NSLog("reFresh: failed to export tracker.json: \(error)")
+            }
+        }
+    }
+
+    func saveHabits(_ habits: [Habit]) {
+        data.habits = RiteCatalog.habits
+        persist()
+    }
+
+    func saveTodos(_ todos: [TodoItem], tags: [TodoTag]? = nil) {
+        let normalizedTags = TodoTags.normalizeTodoTags(tags ?? data.todoTags)
+        data.todoTags = normalizedTags
+        data.todos = TodoTags.stripTodoTagIds(Todos.normalizeTodos(todos), tags: normalizedTags)
+        persist()
+    }
+
+    func saveCalendarSources(_ sources: [CalendarSource]) {
+        data.calendarSources = CalendarSources.normalize(sources)
+        persist()
+    }
+
+    func openTodoTabForToday() {
+        selectedTab = .todos
+        todoNavigateDateKey = todayKey
+    }
+
+    func flushPendingLogSave() {
+        guard highlightWorkItem != nil else { return }
+        persist()
+    }
+
+    /// Blocks until everything typed so far is on disk. Used when quitting.
+    func flushBeforeQuit() {
+        flushPendingLogSave()
+        ioQueue.sync {}
+    }
+
+    func refreshToday() {
+        let next = DateKeys.currentDayKey()
+        guard next != todayKey else { return }
+        // A window left open overnight should land on the new day, not keep logging to the old one.
+        let wasOnToday = selectedDateKey == todayKey
+        todayKey = next
+        phaseOverride = nil
+        if wasOnToday { changeDate(to: next) }
+        if Features.todoCalendar { todoNavigateDateKey = next }
+    }
+
+    private func mutateLog(dateKey: String, immediate: Bool, update: (inout DailyLog) -> Void) {
+        // Start from the stored log, not the display one: it still holds retired Simply
+        // habit IDs that must survive an edit.
+        var log = self.log(for: dateKey)
+        update(&log)
+        log.date = dateKey
+        if let rating = log.rating {
+            log.rating = DailyLog.clampRating(rating)
+        }
+        log.fullTime = DateKeys.isFullTimeDay(dateKey)
+        data.logs[dateKey] = log
+        if immediate {
+            persist()
+        } else {
+            scheduleDebouncedSave()
+        }
+    }
+
+    private func scheduleDebouncedSave() {
+        highlightWorkItem?.cancel()
+        let item = DispatchWorkItem { [weak self] in
+            Task { @MainActor in
+                self?.persist()
+            }
+        }
+        highlightWorkItem = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: item)
+    }
+
+    private func persist() {
+        guard loaded else { return }
+        highlightWorkItem?.cancel()
+        highlightWorkItem = nil
+        let snapshot = normalize(data)
+        ioQueue.async { [weak self, fileURL, tempURL] in
+            var failure: String?
+            do {
+                let encoder = JSONEncoder()
+                encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+                let payload = try encoder.encode(snapshot)
+                try payload.write(to: tempURL, options: [])
+                if FileManager.default.fileExists(atPath: fileURL.path) {
+                    _ = try FileManager.default.replaceItemAt(fileURL, withItemAt: tempURL)
+                } else {
+                    try FileManager.default.moveItem(at: tempURL, to: fileURL)
+                }
+            } catch {
+                try? FileManager.default.removeItem(at: tempURL)
+                NSLog("reFresh: failed to save tracker.json: \(error)")
+                failure = "Your last change could not be saved: \(error.localizedDescription)"
+            }
+            DispatchQueue.main.async {
+                if let failure { self?.storageWarning = failure }
+            }
+        }
+    }
+
+    private func loadFromDisk() {
+        ioQueue.async { [weak self, fileURL, backupURL] in
+            let fm = FileManager.default
+            var warning: String?
+            var loaded: TrackerData?
+
+            if fm.fileExists(atPath: fileURL.path) {
+                loaded = Self.decode(fileURL)
+                if loaded != nil {
+                    // Last known good copy, refreshed on every clean launch.
+                    if let raw = try? Data(contentsOf: fileURL) { try? raw.write(to: backupURL, options: .atomic) }
+                } else {
+                    // Never save over a file we could not read. Set it aside, then recover.
+                    let stamp = Int(Date().timeIntervalSince1970)
+                    let aside = fileURL.deletingLastPathComponent().appendingPathComponent("tracker.unreadable-\(stamp).json")
+                    do {
+                        try fm.moveItem(at: fileURL, to: aside)
+                    } catch {
+                        NSLog("reFresh: could not set aside unreadable tracker.json: \(error)")
+                        DispatchQueue.main.async {
+                            self?.storageWarning = "tracker.json could not be read or moved, so nothing will be saved. Check its permissions and reopen reFresh."
+                        }
+                        return
+                    }
+                    loaded = Self.decode(backupURL)
+                    warning = loaded != nil
+                        ? "tracker.json could not be read. Restored the copy from your last launch and kept the old file as \(aside.lastPathComponent)."
+                        : "tracker.json could not be read. It was kept as \(aside.lastPathComponent)."
+                }
+            }
+            let result = loaded ?? Self.migrateFromSimply() ?? Self.migrateFromWebApp() ?? .empty
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.data = self.normalize(result)
+                self.loaded = true
+                self.storageWarning = warning
+                if !FileManager.default.fileExists(atPath: self.fileURL.path) { self.persist() }
+            }
+        }
+    }
+
+    nonisolated private static func decode(_ url: URL) -> TrackerData? {
+        guard let raw = try? Data(contentsOf: url), !raw.isEmpty else { return nil }
+        return try? JSONDecoder().decode(TrackerData.self, from: raw)
+    }
+
+    nonisolated private static func migrateFromSimply() -> TrackerData? {
+        let candidate = URL(fileURLWithPath: NSHomeDirectory())
+            .appendingPathComponent("Library/Application Support/simply/tracker.json")
+        return decode(candidate)
+    }
+
+    nonisolated private static func migrateFromWebApp() -> TrackerData? {
+        let candidate = URL(fileURLWithPath: NSHomeDirectory())
+            .appendingPathComponent("Desktop/ultimate-program/data/tracker.json")
+        return decode(candidate)
+    }
+
+    private func normalize(_ raw: TrackerData) -> TrackerData {
+        var next = raw
+        next.habits = RiteCatalog.habits
+        next.todoTags = TodoTags.normalizeTodoTags(raw.todoTags)
+        next.todos = TodoTags.stripTodoTagIds(Todos.normalizeTodos(raw.todos), tags: next.todoTags)
+        next.calendarSources = CalendarSources.normalize(raw.calendarSources)
+        var logs: [String: DailyLog] = [:]
+        for (key, log) in raw.logs {
+            var copy = log
+            copy.date = key
+            if let rating = log.rating {
+                copy.rating = DailyLog.clampRating(rating)
+            }
+            copy.fullTime = DateKeys.isFullTimeDay(key)
+            copy.nextDayPlan = log.nextDayPlan
+            logs[key] = copy
+        }
+        next.logs = logs
+        return next
+    }
+
+    private func startClock() {
+        clockTimer?.invalidate()
+        clockTimer = Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                self?.now = Date()
+                self?.refreshToday()
+            }
+        }
+        clockTimer?.tolerance = 2
+    }
+
+    private func startTodayTracking() {
+        scheduleRollover()
+        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.refreshToday() }
+        }
+        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.flushBeforeQuit() }
+        }
+        NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.refreshToday() }
+        }
+    }
+
+    private func scheduleRollover() {
+        rolloverTimer?.invalidate()
+        let interval = DateKeys.secondsUntilNextDay()
+        rolloverTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: false) { [weak self] _ in
+            Task { @MainActor in
+                self?.refreshToday()
+                self?.scheduleRollover()
+            }
+        }
+        rolloverTimer?.tolerance = 1
+    }
+}
+
+enum AppTab: String, CaseIterable, Identifiable {
+    case daily, habits, insights, todos
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .daily: return "Sanctum"
+        case .habits: return "Codex"
+        case .insights: return "Insights"
+        case .todos: return "To-Do/Calendar"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .daily: return "calendar"
+        case .habits: return "list.bullet.rectangle"
+        case .insights: return "chart.bar"
+        case .todos: return "checklist"
+        }
+    }
+}

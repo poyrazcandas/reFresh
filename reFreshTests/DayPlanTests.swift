@@ -7,9 +7,9 @@ final class DayPlanTests: XCTestCase {
 
     private let basics = Set(RiteCatalog.defaultEssentials)
 
-    private func plan(_ sleep: DayLevel, _ energy: DayLevel, _ aim: Stat = .fog, fullness: DayLevel = .middle, include: [RiteCategory] = [],
+    private func plan(_ sleep: DayLevel, _ energy: DayLevel, _ aims: [Stat] = [.fog], fullness: DayLevel = .middle, include: [RiteCategory] = [],
                       phase: DayPhase = .morning, hour: Int = 8, done: Set<String> = []) -> PlanMaker.Suggestion {
-        PlanMaker.suggest(DayPlan(sleep: sleep, energy: energy, aim: aim, fullness: fullness, include: include, riteIds: []),
+        PlanMaker.suggest(DayPlan(sleep: sleep, energy: energy, aims: aims, fullness: fullness, include: include, riteIds: []),
                           context: .init(phase: phase, hour: hour, completed: done))
     }
 
@@ -20,7 +20,7 @@ final class DayPlanTests: XCTestCase {
 
     private func log(_ plan: [String], done: [String] = [], aside: [String] = []) -> DailyLog {
         DailyLog(date: "2026-12-27", completedHabitIds: done,
-                 plan: DayPlan(sleep: .middle, energy: .middle, aim: .fog, riteIds: plan, setAsideIds: aside))
+                 plan: DayPlan(sleep: .middle, energy: .middle, aims: [.fog], riteIds: plan, setAsideIds: aside))
     }
 
     func testPlansStayShort() {
@@ -42,8 +42,10 @@ final class DayPlanTests: XCTestCase {
     }
 
     func testEverySuggestionIsSensible() {
-        for sleep in DayLevel.allCases { for energy in DayLevel.allCases { for aim in DayPlan.aims.map(\.stat) { for (phase, hour) in [(DayPhase.morning, 8), (.day, 15), (.day, 19), (.night, 21), (.night, 23)] {
-            let suggestion = plan(sleep, energy, aim, phase: phase, hour: hour)
+        let single = DayPlan.aimChoices.map { [$0.stat] }
+        let aimSets: [[Stat]] = single + [[], [.focus, .social], [.fog, .body, .calm], DayPlan.aimChoices.map(\.stat)]
+        for sleep in DayLevel.allCases { for energy in DayLevel.allCases { for aims in aimSets { for (phase, hour) in [(DayPhase.morning, 8), (.day, 15), (.day, 19), (.night, 21), (.night, 23)] {
+            let suggestion = plan(sleep, energy, aims, phase: phase, hour: hour)
             let picked = priorities(suggestion), bonus = suggestion.bonus.compactMap(RiteCatalog.rite)
             let rites = suggestion.rites.compactMap(RiteCatalog.rite) + bonus
             XCTAssertFalse(picked.isEmpty)
@@ -60,6 +62,20 @@ final class DayPlanTests: XCTestCase {
         } } } }
     }
 
+    func testSeveralAimsAreAllServed() {
+        for a in DayPlan.aimChoices.map(\.stat) { for b in DayPlan.aimChoices.map(\.stat) where a != b {
+            let picked = priorities(plan(.middle, .middle, [a, b]))
+            for aim in [a, b] {
+                XCTAssertTrue(picked.contains { aim.inverted ? $0.effects[aim] <= -8 : $0.effects[aim] >= 8 }, "\(a) + \(b) misses \(aim)")
+            }
+        } }
+    }
+
+    func testSeveralAimsAreSaved() throws {
+        let saved = DayPlan(sleep: .low, energy: .high, aims: [.focus, .social], riteIds: ["rite.walk"])
+        XCTAssertEqual(try JSONDecoder().decode(DayPlan.self, from: JSONEncoder().encode(saved)), saved)
+    }
+
     func testRequestedKindsAreIncluded() {
         for category in RiteCategory.requestable {
             XCTAssertTrue(priorities(plan(.low, .low, include: [category])).contains { $0.category == category }, category.title)
@@ -68,7 +84,7 @@ final class DayPlanTests: XCTestCase {
     }
 
     func testSpecialActivitiesWaitUntilTheyHaveBeenDone() {
-        let body = DayPlan(sleep: .high, energy: .high, aim: .body, fullness: .high, include: [.movement], riteIds: [])
+        let body = DayPlan(sleep: .high, energy: .high, aims: [.body], fullness: .high, include: [.movement], riteIds: [])
         func special(regular: String?) -> [String] {
             PlanMaker.suggest(body, context: .init(phase: .morning, hour: 8, recent: regular.map { [$0: 10] } ?? [:], known: regular.map { [$0] } ?? [])).rites.filter { RiteCatalog.rite(id: $0)!.guide.special }
         }
@@ -79,7 +95,7 @@ final class DayPlanTests: XCTestCase {
     func testPlansSavedBeforeCategoriesStillOpen() throws {
         let old = #"{"sleep":0,"energy":2,"aim":"calm","riteIds":["rite.walk"],"setAsideIds":["rite.walk"]}"#
         let plan = try JSONDecoder().decode(DayPlan.self, from: Data(old.utf8))
-        XCTAssertEqual(plan, DayPlan(sleep: .low, energy: .high, aim: .calm, riteIds: ["rite.walk"], setAsideIds: ["rite.walk"]))
+        XCTAssertEqual(plan, DayPlan(sleep: .low, energy: .high, aims: [.calm], riteIds: ["rite.walk"], setAsideIds: ["rite.walk"]))
     }
 
     func testDoneRitesStayInThePlan() {

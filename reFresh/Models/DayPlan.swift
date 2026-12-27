@@ -9,8 +9,8 @@ enum DayLevel: Int, Codable, CaseIterable, Identifiable, Hashable {
 struct DayPlan: Codable, Hashable {
     var sleep: DayLevel
     var energy: DayLevel
-    /// The stat the day is for.
-    var aim: Stat
+    /// The stats the day is for. Empty means a balanced day.
+    var aims: [Stat]
     /// How much to fit in, on top of what sleep and energy allow.
     var fullness: DayLevel = .middle
     /// Kinds of rites the user asked to have in it.
@@ -37,19 +37,25 @@ struct DayPlan: Codable, Hashable {
     /// A day that calls for the easy versions.
     var gentle: Bool { sleep.rawValue + energy.rawValue <= 1 }
 
-    static let aims: [(stat: Stat, title: String)] = [
+    static let aimChoices: [(stat: Stat, title: String)] = [
         (.fog, "Clear my head"), (.focus, "Focus"), (.body, "Move my body"),
         (.calm, "Slow down"), (.social, "See people"), (.discipline, "Get in order"),
     ]
 }
 
 extension DayPlan {
-    /// Plans saved before fullness and categories existed still open.
+    private enum OldKeys: String, CodingKey { case aim }
+
+    /// Plans saved before fullness, categories and several aims existed still open.
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         sleep = try c.decode(DayLevel.self, forKey: .sleep)
         energy = try c.decode(DayLevel.self, forKey: .energy)
-        aim = try c.decode(Stat.self, forKey: .aim)
+        if let several = try c.decodeIfPresent([Stat].self, forKey: .aims) {
+            aims = several
+        } else {
+            aims = [try decoder.container(keyedBy: OldKeys.self).decode(Stat.self, forKey: .aim)]
+        }
         fullness = try c.decodeIfPresent(DayLevel.self, forKey: .fullness) ?? .middle
         include = try c.decodeIfPresent([RiteCategory].self, forKey: .include) ?? []
         riteIds = try c.decode([String].self, forKey: .riteIds)
@@ -120,12 +126,15 @@ enum PlanMaker {
         var priorities = positive.filter { chosen.contains($0.id) && !context.essentials.contains($0.id) }
         var pool = positive.filter { !chosen.contains($0.id) && !context.essentials.contains($0.id) && isOpen($0, context) }
 
-        func pick(from open: [Rite], beside picked: [Rite]) -> Rite? {
-            highestFirst(open.filter { !clashes($0, with: chosen, answers) }) { rite in
+        func pick(from open: [Rite], beside picked: [Rite], after earlier: [Rite] = []) -> Rite? {
+            // With several aims, each pick serves the one that has got the least so far.
+            let served = answers.aims.map { aim in (picked + earlier).map { gain($0, aim) }.reduce(0, +) }
+            let next = served.min().flatMap { served.firstIndex(of: $0) }.map { [answers.aims[$0]] } ?? []
+            return highestFirst(open.filter { !clashes($0, with: chosen, answers) }) { rite in
                 // Each further rite of one kind or block is worth less, so a short list stays varied.
                 let sameKind = picked.filter { $0.category == rite.category }.count
                 let sameBlock = picked.filter { $0.slot == rite.slot }.count
-                return score(rite, answers, context) - Double(sameKind * 24 + sameBlock * 2)
+                return score(rite, answers, context, aims: next) - Double(sameKind * 24 + sameBlock * 2)
             }.first
         }
 
@@ -140,7 +149,7 @@ enum PlanMaker {
         }
 
         var bonus: [Rite] = []
-        while bonus.count < bonusCount(answers, context), let rite = pick(from: pool, beside: bonus) {
+        while bonus.count < bonusCount(answers, context), let rite = pick(from: pool, beside: bonus, after: priorities) {
             bonus.append(rite); pool.removeAll { $0.id == rite.id }
         }
         let extra = Set(bonus.map(\.id))
@@ -154,7 +163,7 @@ enum PlanMaker {
             $0.id != rite.id && $0.slot == rite.slot && !others.contains($0.id)
                 && fits($0, hour: context.hour) && !clashes($0, with: others, plan)
         }
-        let ranked = highestFirst(open) { score($0, plan, context) }
+        let ranked = highestFirst(open) { score($0, plan, context, aims: plan.aims) }
         return ranked.filter { $0.category == rite.category } + ranked.filter { $0.category != rite.category }
     }
 
@@ -179,11 +188,15 @@ enum PlanMaker {
         return RiteCatalog.rites.filter { $0.id != rite.id && chosen.contains($0.id) && $0.guide.kind == kind }.count >= limit
     }
 
-    private static func score(_ rite: Rite, _ plan: DayPlan, _ context: Context) -> Double {
+    /// What a rite does for a stat, counted up when it is good.
+    private static func gain(_ rite: Rite, _ stat: Stat) -> Double {
+        Double(stat.inverted ? -rite.effects[stat] : rite.effects[stat])
+    }
+
+    private static func score(_ rite: Rite, _ plan: DayPlan, _ context: Context, aims: [Stat]) -> Double {
         let capacity = plan.sleep.rawValue + plan.energy.rawValue
-        func good(_ stat: Stat) -> Double { Double(stat.inverted ? -rite.effects[stat] : rite.effects[stat]) }
-        var total: Double = Stat.allCases.map(good).reduce(0, +) / 4
-        total += good(plan.aim) * 1.5
+        var total: Double = Stat.allCases.map { gain(rite, $0) }.reduce(0, +) / 4
+        if !aims.isEmpty { total += aims.map { gain(rite, $0) }.reduce(0, +) / Double(aims.count) * 1.5 }
         total += Double(min(context.recent[rite.id] ?? 0, 14)) * 0.8
         if rite.slot == .day { total += 4 }
         if rite.guide.special && !context.known.contains(rite.id) { total -= 40 }

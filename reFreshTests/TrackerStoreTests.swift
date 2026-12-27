@@ -64,7 +64,7 @@ final class TrackerStoreTests: XCTestCase {
         let store = try await openStore()
         let undo = UndoManager()
         store.undoManager = undo
-        let plan = DayPlan(sleep: .low, energy: .high, aim: .calm, riteIds: ["rite.bed", "rite.walk", "rite.plan"], setAsideIds: ["rite.walk"])
+        let plan = DayPlan(sleep: .low, energy: .high, aims: [.calm], riteIds: ["rite.bed", "rite.walk", "rite.plan"], setAsideIds: ["rite.walk"])
         store.setPlan(plan, dateKey: "2026-12-20")
         store.toggleHabit("rite.bed", dateKey: "2026-12-20")
         store.flushBeforeQuit()
@@ -76,7 +76,7 @@ final class TrackerStoreTests: XCTestCase {
     func testChosenBasicsAreSavedAndMoveInTodaysPlan() async throws {
         let store = try await openStore()
         XCTAssertEqual(store.essentials, Set(RiteCatalog.defaultEssentials))
-        store.setPlan(DayPlan(sleep: .middle, energy: .middle, aim: .fog, riteIds: ["rite.shower", "rite.plan"], bonusIds: ["rite.screens"]), dateKey: store.todayKey)
+        store.setPlan(DayPlan(sleep: .middle, energy: .middle, aims: [.fog], riteIds: ["rite.shower", "rite.plan"], bonusIds: ["rite.screens"]), dateKey: store.todayKey)
 
         store.setEssential("rite.screens", true)
         XCTAssertEqual(store.log(for: store.todayKey).plan?.riteIds.contains("rite.screens"), true)

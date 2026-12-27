@@ -13,16 +13,19 @@ struct PlanDraft: Equatable {
             plan = existing
             isEdit = true
         } else {
-            plan = DayPlan(sleep: .middle, energy: .middle, aim: .fog, riteIds: [])
+            plan = DayPlan(sleep: .middle, energy: .middle, aims: [.fog], riteIds: [])
             isEdit = false
             rebuild(context)
         }
     }
 
-    mutating func answer(sleep: DayLevel? = nil, energy: DayLevel? = nil, aim: Stat? = nil, fullness: DayLevel? = nil, toggling category: RiteCategory? = nil, context: PlanMaker.Context) {
+    mutating func answer(sleep: DayLevel? = nil, energy: DayLevel? = nil, togglingAim aim: Stat? = nil, fullness: DayLevel? = nil, toggling category: RiteCategory? = nil, context: PlanMaker.Context) {
         if let sleep { plan.sleep = sleep }
         if let energy { plan.energy = energy }
-        if let aim { plan.aim = aim }
+        if let aim {
+            // Kept in the order shown, so the same answers always give the same plan.
+            plan.aims = DayPlan.aimChoices.map(\.stat).filter { ($0 == aim) != plan.aims.contains($0) }
+        }
         if let fullness { plan.fullness = fullness }
         if let category {
             if plan.include.contains(category) { plan.include.removeAll { $0 == category } } else { plan.include.append(category) }
@@ -96,10 +99,10 @@ struct PlannerQuestions: View {
                     question("How much energy do you have?") {
                         levels(["Low", "Steady", "High"], draft.plan.energy) { draft.answer(energy: $0, context: context) }
                     }
-                    question("What is today for?") {
+                    question("What is today for? Pick any that fit.") {
                         LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible())], spacing: 6) {
-                            ForEach(DayPlan.aims, id: \.stat) { aim in
-                                choice(aim.title, selected: draft.plan.aim == aim.stat) { draft.answer(aim: aim.stat, context: context) }
+                            ForEach(DayPlan.aimChoices, id: \.stat) { aim in
+                                choice(aim.title, selected: draft.plan.aims.contains(aim.stat)) { draft.answer(togglingAim: aim.stat, context: context) }
                             }
                         }
                     }

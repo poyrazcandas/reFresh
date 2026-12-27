@@ -53,7 +53,7 @@ enum Anatomy {
             }
             body = body.union(Path(ellipseIn: CGRect(x: side * 4.65 - 0.55, y: 4.9, width: 1.1, height: 2.5)))
         }
-        return body
+        return body.settled
     }()
 
     /// Thumb first, then index to little finger. Palms face forward.
@@ -550,6 +550,8 @@ struct Surge: Equatable {
 struct NerveSignalLayer: View {
     var stats: PlayerStatsSnapshot
     var surge: Surge?
+    var combos: [Combo.Kind]
+    var burst: ComboBurst?
     var transform: CGAffineTransform
     var paused: Bool
 
@@ -557,6 +559,11 @@ struct NerveSignalLayer: View {
         TimelineView(.animation(minimumInterval: 1 / 30, paused: paused)) { timeline in
             Canvas(rendersAsynchronously: true) { context, _ in
                 let time = timeline.date.timeIntervalSinceReferenceDate
+                if !combos.isEmpty {
+                    let age = burst.map { timeline.date.timeIntervalSince($0.start) } ?? 0
+                    let playing = burst.flatMap { age >= 0 && age < ComboBurst.duration ? (kind: $0.kind, radiant: $0.radiant, age: age) : nil }
+                    ComboPainter(context: context, transform: transform, time: time, active: combos, burst: playing).draw()
+                }
                 drawHeart(context, time)
                 drawPulses(context, time)
                 if let surge { drawSurge(context, surge, timeline.date.timeIntervalSince(surge.start)) }

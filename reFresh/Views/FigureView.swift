@@ -7,6 +7,9 @@ struct FigureView: View {
     var deltas: [Stat: Int]
     var surge: Surge?
     var caption: String
+    var completed: Set<String> = []
+    var burst: ComboBurst?
+    var onReplay: (Combo) -> Void = { _ in }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.controlActiveState) private var activeState
@@ -28,7 +31,7 @@ struct FigureView: View {
     ]
 
     private let calloutWidth: CGFloat = 108
-    private let footer: CGFloat = 104
+    private let footer: CGFloat = 116
 
     var body: some View {
         GeometryReader { geo in
@@ -45,8 +48,10 @@ struct FigureView: View {
                 NerveSignalLayer(
                     stats: stats,
                     surge: reduceMotion ? nil : surge,
+                    combos: stats.rest ? [] : Combo.active(completed).map(\.kind),
+                    burst: reduceMotion ? nil : burst,
                     transform: CGAffineTransform(a: unit, b: 0, c: 0, d: unit, tx: unit * 30, ty: min(24, top)),
-                    paused: reduceMotion || (activeState == .inactive && surge == nil)
+                    paused: reduceMotion || (activeState == .inactive && surge == nil && burst == nil)
                 )
                 .frame(width: unit * 60, height: unit * 106 + min(24, top))
                 .offset(x: geo.size.width / 2 - unit * 30, y: top - min(24, top))
@@ -59,9 +64,12 @@ struct FigureView: View {
                             y: labelY(anchor, transform)
                         )
                 }
-                readiness
-                    .frame(width: geo.size.width)
-                    .position(x: geo.size.width / 2, y: top + unit * 100 + footer / 2 + 8)
+                VStack(spacing: 8) {
+                    readiness
+                    if !stats.rest { ComboRow(completed: completed, onReplay: onReplay) }
+                }
+                .frame(width: geo.size.width)
+                .position(x: geo.size.width / 2, y: top + unit * 100 + footer / 2 + 8)
             }
         }
     }

@@ -5,14 +5,22 @@ struct SanctumView: View {
     @State private var hovered: String?
     @State private var landed: Landed?
     @State private var surge: Surge?
+    @State private var burst: ComboBurst?
     /// Set while a plan is being made or edited.
     @State private var draft: PlanDraft?
     @State private var focused: String?
+
+    /// Watched as a pair, so opening another day does not look like landing its combos.
+    private struct DayCombos: Equatable {
+        var dateKey: String
+        var combos: [Combo]
+    }
 
     private struct Landed: Equatable {
         var id = UUID()
         var message: String
         var deltas: [Stat: Int]
+        var holds = 1.8
     }
 
     private var log: DailyLog { store.displayLog(for: store.selectedDateKey) }
@@ -50,14 +58,30 @@ struct SanctumView: View {
         .padding(.horizontal, 16)
         .padding(.bottom, 16)
         .task(id: landed?.id) {
-            guard landed != nil else { return }
-            try? await Task.sleep(for: .seconds(1.8))
-            if !Task.isCancelled { landed = nil }
+            guard let landed else { return }
+            try? await Task.sleep(for: .seconds(landed.holds))
+            if !Task.isCancelled { self.landed = nil }
         }
         .task(id: surge) {
             guard surge != nil else { return }
             try? await Task.sleep(for: .seconds(Surge.duration + 0.1))
             if !Task.isCancelled { surge = nil }
+        }
+        .task(id: burst) {
+            guard burst != nil else { return }
+            try? await Task.sleep(for: .seconds(ComboBurst.duration + 0.1))
+            if !Task.isCancelled { burst = nil }
+        }
+        // Wherever the rite was ticked: a tile, the planner, the menu bar or a redo.
+        .onChange(of: DayCombos(dateKey: store.selectedDateKey, combos: log.rest ? [] : Combo.active(completed))) { old, new in
+            guard old.dateKey == new.dateKey else { burst = nil; return }
+            guard let combo = new.combos.first(where: { !old.combos.contains($0) }) else {
+                if old.combos != new.combos { burst = nil }
+                return
+            }
+            let radiant = old.combos.count < Combo.radiantCount && new.combos.count >= Combo.radiantCount
+            landed = Landed(message: radiant ? "\(combo.title). Three combos, you are radiant." : "\(combo.title). \(combo.line)", deltas: landed?.deltas ?? [:], holds: ComboBurst.duration)
+            burst = ComboBurst(start: Date(), kind: combo.kind, radiant: radiant)
         }
         .onChange(of: hovered) { _, id in
             if id != nil { landed = nil }
@@ -88,7 +112,9 @@ struct SanctumView: View {
     }
 
     private func figure(_ stats: PlayerStatsSnapshot, _ deltas: [Stat: Int], _ caption: String) -> some View {
-        FigureView(stats: stats, deltas: deltas, surge: surge, caption: caption)
+        FigureView(stats: stats, deltas: deltas, surge: surge, caption: caption, completed: Set(log.completedHabitIds), burst: burst) { combo in
+            burst = ComboBurst(start: Date(), kind: combo.kind, radiant: false)
+        }
     }
 
     @ViewBuilder
@@ -148,7 +174,7 @@ struct SanctumView: View {
         PlannerQuestions(draft: draftBinding, context: context, hovered: $hovered).frame(width: 300)
         center {
             figure(stats, hovered == nil ? projection(current.plan, log, stats) : deltas(log),
-                   hovered.flatMap(RiteCatalog.rite)?.detail ?? "What keeping this plan would change today")
+                   hovered.flatMap(RiteCatalog.rite).map { comboHint($0) ?? $0.detail } ?? "What keeping this plan would change today")
             if store.session != nil { SessionCard(onFinish: finishSession) }
             PlannerSummary(draft: current, context: context) {
                 hovered = nil
@@ -246,9 +272,13 @@ struct SanctumView: View {
 
     private func caption(_ stats: PlayerStatsSnapshot) -> String {
         if let landed { return landed.message }
-        if let hovered, let rite = RiteCatalog.rite(id: hovered) { return rite.detail }
+        if let hovered, let rite = RiteCatalog.rite(id: hovered) { return comboHint(rite) ?? rite.detail }
         if stats.rest { return stats.readinessHint }
         return "\(stats.readinessHint), \(stats.countedRites) of \(stats.targetRites) \(stats.planned ? "planned " : "")rites"
+    }
+
+    private func comboHint(_ rite: Rite) -> String? {
+        Combo.finished(by: rite.id, Set(log.completedHabitIds)).map { "Finishes the \($0.title) combo" }
     }
 
     private func toggle(_ rite: Rite) {

@@ -12,6 +12,8 @@ Then it shows the next rite with a reason, steps to walk through where they help
 
 The figure is the readout: each stat is labelled at the part of the body it lights (Focus in the brain, Energy at the heart, Discipline down the spine, Calm in the gut, Social in the arms, Body in the legs, Brain Fog around the head). Hover a rite to preview what it changes, click to keep it.
 
+**Combos** are three related things kept on one day, such as a shower, teeth and face for "Squeaky clean". Each of the nine lights the body in its own way when it lands and leaves a quiet trace for the rest of the day. Three on one day make the whole body radiant. The line under the figure shows what has landed and what is one step away. They are a bonus and never change the score.
+
 **Codex** lists every rite against every stat. Click a rite for why, how and your own history with it, or a stat to rank by it. Search finds rites by name or category.
 
 **Insights** shows the last year, what goes together with your better days, streaks and your day lines.
@@ -24,6 +26,7 @@ The figure is the readout: each stat is labelled at the part of the body it ligh
 - "Not today" stops suggesting a rite but leaves it open, so skipping never raises the score.
 - Every rite belongs to a block (morning, day, night) and a category inside it. In the full lists the categories start folded and still show what is planned or done.
 - Activities that need gear or a venue are only suggested by themselves once you have done them. You can always add them.
+- Combos are worked out from what is ticked, so nothing extra is saved. They live in `Models/Combo.swift` and are drawn in `Views/ComboEffects.swift`.
 - The suggestion rules live in `Models/DayPlan.swift`. Rites and their texts are in `Models/RiteCatalog.swift`, `Models/RiteGuide.swift` and `Models/MoreRites.swift`. Nothing leaves your Mac.
 - Weather marks are negative. Rest days never break a streak.
 

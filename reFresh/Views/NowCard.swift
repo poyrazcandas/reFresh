@@ -53,6 +53,7 @@ struct NowCard: View {
         let guide = rite.guide
         let gentle = log.activePlan?.gentle == true
         let basic = store.essentials.contains(rite.id)
+        let combo = Combo.finished(by: rite.id, Set(log.completedHabitIds))
         return VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top, spacing: 14) {
                 RiteBadge(rite: rite)
@@ -65,7 +66,7 @@ struct NowCard: View {
                             .foregroundStyle(basic ? AppTheme.cyan : AppTheme.mutedText)
                             .fixedSize()
                     }
-                    Text(gentle ? "Easy version today: \(guide.easy)" : reason)
+                    Text(gentle ? "Easy version today: \(guide.easy)" : (combo.map { "This finishes the \($0.title) combo. \(rite.detail)" } ?? reason))
                         .font(.system(size: 13))
                         .foregroundStyle(AppTheme.mutedText)
                         .lineLimit(2, reservesSpace: true)

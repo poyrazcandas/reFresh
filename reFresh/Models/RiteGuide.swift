@@ -95,7 +95,7 @@ enum RiteGuides {
         "2ac3a37b-3d1d-4fc9-ad38-819e4e586186": RiteGuide(
             why: "Being short on water can feel like tiredness or a dull head. Spread it out and you will not have to think about it.",
             steps: ["Fill a bottle and keep it in sight.", "Finish about half by lunch.", "Drink the rest before evening, so it does not wake you."],
-            easy: "One full glass now, one with each meal.", allDay: true, daytimeOnly: true),
+            easy: "One full glass now, one with each meal.", allDay: true),
         "1e1d2058-5271-41b3-a55e-81bd27be4202": RiteGuide(
             why: "Small conversations usually go better than you expect, and every one makes the next easier to start.",
             steps: ["Pick a low-stakes moment: a queue, a class, a café.", "Ask something about the place you are both in.", "Follow up once on what they say.", "Leave while it is still good."],
@@ -126,9 +126,9 @@ enum RiteGuides {
             easy: "Clear only the desk."),
         // Night
         "531d825c-f7fe-4b5d-ae63-9b6f2a604f2e": RiteGuide(
-            why: "It takes the day off your skin, and doing it in the same order each night tells you that you are winding down.",
-            steps: ["Wash off sunscreen and the day.", "Pat dry.", "Put on moisturizer."],
-            easy: "Rinse with water and moisturize."),
+            why: "Washing off the day gives your skin a clean night, and lips dry out while you sleep because they make no oil of their own.",
+            steps: ["Wash off the day with a gentle cleanser.", "Pat dry and moisturise if your skin feels tight.", "Finish with a layer of lip balm."],
+            easy: "Rinse your face and put on lip balm."),
         "0c5e7b00-a1fc-4c88-a2bf-33e5815bc21b": RiteGuide(
             why: "The night brush matters most, because your mouth makes less saliva while you sleep. It also closes the kitchen.",
             steps: ["Floss between every tooth.", "Brush for two minutes.", "Nothing but water after this."],

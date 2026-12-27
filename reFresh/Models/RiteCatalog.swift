@@ -89,6 +89,7 @@ extension Rite {
         case "rite.meal": return "Real meal"
         case "2ac3a37b-3d1d-4fc9-ad38-819e4e586186": return "2L water"
         case "0c5e7b00-a1fc-4c88-a2bf-33e5815bc21b": return "Night brush"
+        case "531d825c-f7fe-4b5d-ae63-9b6f2a604f2e": return "Face, lip balm"
         case "rite.bedontime": return "Bed on time"
         case "29f867cb-d114-4b44-8726-4166f59e7716": return "Vitamins"
         case "rite.noscroll": return "No scrolling"
@@ -129,7 +130,7 @@ enum RiteCatalog {
     ] + MoreRites.rites(.day)
 
     static let night: [Rite] = [
-        Rite(id: "531d825c-f7fe-4b5d-ae63-9b6f2a604f2e", title: "Night face care", detail: "Close the day on the skin.", slot: .night, category: .care, icon: "drop.fill", effects: StatDelta(body: 6, calm: 4, discipline: 4)),
+        Rite(id: "531d825c-f7fe-4b5d-ae63-9b6f2a604f2e", title: "Face wash + lip protection", detail: "Close the day on the skin.", slot: .night, category: .care, icon: "mouth.fill", effects: StatDelta(body: 6, calm: 4, discipline: 4)),
         Rite(id: "0c5e7b00-a1fc-4c88-a2bf-33e5815bc21b", title: "Night brush + floss", detail: "Same small rite, still counts.", slot: .night, category: .care, icon: "drop.circle.fill", effects: StatDelta(body: 4, discipline: 6)),
         Rite(id: "9111f7cc-1d71-4fc1-927b-ed632f32d8f5", title: "Stretching", detail: "Let the body come down.", slot: .night, category: .windDown, icon: "figure.walk", effects: StatDelta(fog: -6, body: 12, calm: 10)),
         Rite(id: "rite.plan", title: "Plan tomorrow", detail: "Give the next day a spine.", slot: .night, category: .prepare, icon: "calendar", effects: StatDelta(fog: -4, focus: 6, discipline: 12)),
@@ -153,7 +154,10 @@ enum RiteCatalog {
         "rite.shower",
         "rite.meal",
         "2ac3a37b-3d1d-4fc9-ad38-819e4e586186", // Drink 2L water
+        "0245dcd9-e641-4bca-9aa7-8f37b6d8da82", // Meditation
+        "9111f7cc-1d71-4fc1-927b-ed632f32d8f5", // Stretching
         "0c5e7b00-a1fc-4c88-a2bf-33e5815bc21b", // Night brush + floss
+        "531d825c-f7fe-4b5d-ae63-9b6f2a604f2e", // Face wash + lip protection
         "rite.bedontime",
     ]
 

@@ -6,6 +6,8 @@ struct BasicsGrid: View {
     var rites: [Rite]
     var completed: Set<String>
     var selected: String?
+    /// Basics outside this set stay visible but faded: they do not count for the day.
+    var counted: Set<String>?
     @Binding var hovered: String?
     var onToggle: (Rite) -> Void
     /// Opens the details, where there is a place for them.
@@ -19,6 +21,7 @@ struct BasicsGrid: View {
 
     private func tile(_ rite: Rite) -> some View {
         let done = completed.contains(rite.id)
+        let faded = !done && counted?.contains(rite.id) == false
         return Button { onToggle(rite) } label: {
             VStack(spacing: 4) {
                 Image(systemName: done ? "checkmark" : rite.icon)
@@ -45,6 +48,7 @@ struct BasicsGrid: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .opacity(faded ? 0.45 : 1)
         .animation(.easeOut(duration: 0.15), value: done)
         .onHover { inside in
             if inside { hovered = rite.id } else if hovered == rite.id { hovered = nil }
@@ -53,7 +57,7 @@ struct BasicsGrid: View {
             if let onShow { Button("Why and how") { onShow(rite) } }
             Button("Remove from daily basics") { store.setEssential(rite.id, false) }
         }
-        .help(rite.title)
+        .help(faded ? "\(rite.title). Not in today's plan, but you can still tick it." : rite.title)
         .accessibilityLabel(rite.title)
         .accessibilityValue(done ? "Checked" : "Not checked")
         .accessibilityAddTraits(.isToggle)

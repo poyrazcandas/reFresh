@@ -36,6 +36,8 @@ final class DayPlanTests: XCTestCase {
         XCTAssertTrue(basics.isSubset(of: RiteCatalog.ids))
         let late = plan(.middle, .middle, phase: .night, hour: 23).rites
         XCTAssertTrue(late.contains("rite.bedontime"))
+        let evening = plan(.middle, .middle, phase: .day, hour: 19).rites
+        XCTAssertTrue(evening.contains("2ac3a37b-3d1d-4fc9-ad38-819e4e586186"), "Water can still be finished in the evening")
         XCTAssertFalse(late.contains("811f066c-cc88-4656-8e7c-f2de212f1cc9"), "The morning is over")
     }
 

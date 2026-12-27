@@ -14,7 +14,8 @@ struct PlanPanel: View {
 
     var body: some View {
         let completed = Set(log.completedHabitIds)
-        let basics = plan.rites.filter { store.essentials.contains($0.id) }
+        let basics = store.basics
+        let counted = basics.filter { plan.riteIds.contains($0.id) || completed.contains($0.id) }
         let priorities = plan.rites.filter { !store.essentials.contains($0.id) }
         VStack(alignment: .leading, spacing: 12) {
             PhaseSwitcher()
@@ -22,8 +23,8 @@ struct PlanPanel: View {
                 VStack(alignment: .leading, spacing: 18) {
                     if !basics.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
-                            TierHeader(title: "Daily basics", count: progress(basics, completed)) { BasicsMenu() }
-                            BasicsGrid(rites: basics, completed: completed, selected: focused ?? current, hovered: $hovered, onToggle: onToggle) { focused = $0.id }
+                            TierHeader(title: "Daily basics", count: progress(counted, completed)) { BasicsMenu() }
+                            BasicsGrid(rites: basics, completed: completed, selected: focused ?? current, counted: Set(plan.riteIds), hovered: $hovered, onToggle: onToggle) { focused = $0.id }
                         }
                     }
                     VStack(alignment: .leading, spacing: 4) {
@@ -58,7 +59,7 @@ struct PlanPanel: View {
     @ViewBuilder
     private func extras(_ completed: Set<String>) -> some View {
         let unplanned = RiteCatalog.rites.filter {
-            !$0.negative && completed.contains($0.id) && !plan.riteIds.contains($0.id) && !plan.bonusIds.contains($0.id)
+            !$0.negative && !store.essentials.contains($0.id) && completed.contains($0.id) && !plan.riteIds.contains($0.id) && !plan.bonusIds.contains($0.id)
         }
         let rites = plan.bonusRites + unplanned
         if !rites.isEmpty {

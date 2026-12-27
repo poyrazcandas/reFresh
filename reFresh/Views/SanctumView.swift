@@ -133,9 +133,19 @@ struct SanctumView: View {
             ? (completing ? "\(rite.title). The fog thickens." : "\(rite.title) cleared")
             : (completing ? "\(rite.title), kept" : "\(rite.title), undone")
         landed = Landed(message: message, deltas: change)
-        surge = completing && !before.rest
-            ? Surge(start: Date(), stats: Set(change.keys), negative: rite.negative)
-            : nil
+        guard completing, !before.rest else { surge = nil; return }
+        let completed = Set(before.completedHabitIds)
+        let finishesDay = DailyProgress.readiness(completedIds: completed) < 100
+            && DailyProgress.readiness(completedIds: completed.union([rite.id])) == 100
+        if finishesDay {
+            // The one rite that completes the day lights the whole body.
+            landed?.message = "Full day. All \(DailyProgress.fullDayTarget) rites kept."
+        }
+        surge = Surge(
+            start: Date(),
+            stats: finishesDay ? Set(Stat.allCases) : Set(change.keys),
+            negative: rite.negative
+        )
     }
 }
 

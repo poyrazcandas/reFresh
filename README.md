@@ -22,6 +22,7 @@ A native macOS daily planner, evolved from [simply](https://github.com/poyrazcan
 | ⌘1 ⌘2 ⌘3 | Sanctum, Codex, Insights |
 | ⌘[ ⌘] ⌘T | Previous day, next day, today |
 | ⇧⌘M ⇧⌘D ⇧⌘N ⇧⌘A | Morning, day, night, follow the clock |
+| ⌘Z ⇧⌘Z | Undo and redo a rite, rating or rest day |
 | ⇧⌘E | Export tracker.json |
 
 ## Running it
@@ -33,8 +34,16 @@ xcodebuild -project reFresh.xcodeproj -scheme reFresh -configuration Debug -deri
 open build/Build/Products/Debug/reFresh.app
 ```
 
+## Tests
+
+```
+xcodebuild test -project reFresh.xcodeproj -scheme reFresh -derivedDataPath build -destination 'platform=macOS'
+```
+
+The tests compile the app's sources directly and use a temporary folder, so they never launch the app or open your tracker.
+
 ## Data
 
-Everything lives in `~/Library/Application Support/reFresh/`. `tracker.json` is the live file and `tracker.backup.json` is a copy from the last clean launch. If `tracker.json` cannot be read it is kept as `tracker.unreadable-<time>.json` and the backup is restored.
+Everything lives in `~/Library/Application Support/reFresh/`. `tracker.json` is the live file and `tracker.backup.json` is a copy from the last launch or the start of the day, whichever is later. If `tracker.json` cannot be read it is kept as `tracker.unreadable-<time>.json` and the backup is restored.
 
 The first launch copies simply's tracker and never writes back to it. To run a debug build on a copy of the data, set `REFRESH_DATA_DIR` to another folder.

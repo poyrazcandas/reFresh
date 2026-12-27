@@ -16,6 +16,9 @@ final class TrackerStore: ObservableObject {
     @Published var now: Date = Date()
     @Published var phaseOverride: DayPhase?
 
+    /// The main window's undo manager, so checks, ratings and rest days answer to ⌘Z.
+    weak var undoManager: UndoManager?
+
     private let ioQueue = DispatchQueue(label: "refresh.tracker.io")
     private var highlightWorkItem: DispatchWorkItem?
     private var rolloverTimer: Timer?
@@ -23,8 +26,11 @@ final class TrackerStore: ObservableObject {
     private let fileURL: URL
     private let tempURL: URL
     private let backupURL: URL
+    private let importsLegacyData: Bool
 
-    init() {
+    /// Tests pass their own folder and skip the Simply import.
+    init(directory: URL? = nil, importsLegacyData: Bool = true) {
+        self.importsLegacyData = importsLegacyData
         let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
         var dir = appSupport.appendingPathComponent("reFresh", isDirectory: true)
@@ -34,6 +40,7 @@ final class TrackerStore: ObservableObject {
             dir = URL(fileURLWithPath: override, isDirectory: true)
         }
         #endif
+        if let directory { dir = directory }
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         fileURL = dir.appendingPathComponent("tracker.json")
         tempURL = dir.appendingPathComponent("tracker.json.tmp")
@@ -98,6 +105,7 @@ final class TrackerStore: ObservableObject {
                 log.completedHabitIds.append(habitId)
             }
         }
+        registerUndo("Rite", on: key) { $0.toggleHabit(habitId, dateKey: key) }
     }
 
     func setHighlight(_ text: String, dateKey: String? = nil) {
@@ -110,16 +118,20 @@ final class TrackerStore: ObservableObject {
     /// Pass nil to clear the rating.
     func setRating(_ rating: Int?, dateKey: String? = nil) {
         let key = dateKey ?? selectedDateKey
+        let previous = log(for: key).rating
         mutateLog(dateKey: key, immediate: true) { log in
             log.rating = rating.map(DailyLog.clampRating)
         }
+        registerUndo("Rating", on: key) { $0.setRating(previous, dateKey: key) }
     }
 
     func setRest(_ rest: Bool, dateKey: String? = nil) {
         let key = dateKey ?? selectedDateKey
+        let previous = log(for: key).rest
         mutateLog(dateKey: key, immediate: true) { log in
             log.rest = rest
         }
+        registerUndo("Rest Day", on: key) { $0.setRest(previous, dateKey: key) }
     }
 
     func setNextDayPlan(_ text: String, dateKey: String? = nil) {
@@ -188,9 +200,23 @@ final class TrackerStore: ObservableObject {
         // A window left open overnight should land on the new day, not keep logging to the old one.
         let wasOnToday = selectedDateKey == todayKey
         todayKey = next
+        refreshBackup()
         phaseOverride = nil
         if wasOnToday { changeDate(to: next) }
         if Features.todoCalendar { todoNavigateDateKey = next }
+    }
+
+    /// Undoing calls the same setter again, which registers the redo.
+    private func registerUndo(_ name: String, on dateKey: String, _ action: @escaping @MainActor (TrackerStore) -> Void) {
+        guard let undoManager else { return }
+        undoManager.registerUndo(withTarget: self) { store in
+            MainActor.assumeIsolated {
+                // Show the day being changed instead of editing it out of sight.
+                if store.selectedDateKey != dateKey { store.openDay(dateKey) }
+                action(store)
+            }
+        }
+        undoManager.setActionName(name)
     }
 
     private func mutateLog(dateKey: String, immediate: Bool, update: (inout DailyLog) -> Void) {
@@ -250,8 +276,17 @@ final class TrackerStore: ObservableObject {
         }
     }
 
+    /// The app can stay open for weeks, so the backup also rolls over with the day.
+    private func refreshBackup() {
+        flushPendingLogSave()
+        ioQueue.async { [fileURL, backupURL] in
+            guard Self.decode(fileURL) != nil, let raw = try? Data(contentsOf: fileURL) else { return }
+            try? raw.write(to: backupURL, options: .atomic)
+        }
+    }
+
     private func loadFromDisk() {
-        ioQueue.async { [weak self, fileURL, backupURL] in
+        ioQueue.async { [weak self, fileURL, backupURL, importsLegacyData] in
             let fm = FileManager.default
             var warning: String?
             var loaded: TrackerData?
@@ -280,7 +315,8 @@ final class TrackerStore: ObservableObject {
                         : "tracker.json could not be read. It was kept as \(aside.lastPathComponent)."
                 }
             }
-            let result = loaded ?? Self.migrateFromSimply() ?? Self.migrateFromWebApp() ?? .empty
+            let legacy = { importsLegacyData ? Self.migrateFromSimply() ?? Self.migrateFromWebApp() : nil }
+            let result = loaded ?? legacy() ?? .empty
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.data = self.normalize(result)

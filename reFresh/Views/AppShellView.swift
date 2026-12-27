@@ -2,6 +2,7 @@ import SwiftUI
 
 struct AppShellView: View {
     @EnvironmentObject private var store: TrackerStore
+    @Environment(\.undoManager) private var undoManager
     @State private var pickingDate = false
     @State private var keyboardNavigating = false
     @State private var inputMonitor: Any?
@@ -22,6 +23,7 @@ struct AppShellView: View {
         .ignoresSafeArea(.container, edges: .top)
         // Focus rings appear once Tab is pressed, not around whatever is first at launch.
         .focusEffectDisabled(!keyboardNavigating)
+        .onChange(of: undoManager, initial: true) { _, manager in store.undoManager = manager }
         .onAppear {
             guard inputMonitor == nil else { return }
             inputMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown]) { event in

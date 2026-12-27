@@ -578,19 +578,34 @@ struct NerveSignalLayer: View {
         context.fill(circle(center, r * 0.45), with: .color(.white.opacity(0.75)))
     }
 
+    /// Signals fade by shrinking, so every dot of one stat and trail step shares a single fill.
     private func drawPulses(_ context: GraphicsContext, _ time: Double) {
+        let trail = 3
+        var heads = Path()
+        var tails: [Stat: [Path]] = [:]
         for (index, nerve) in Anatomy.nerves.enumerated() where nerve.carriesPulse {
             let level = Double(stats[nerve.stat]) / 100
             let travel = (time * (0.10 + 0.32 * level) + Double(index) * 0.381).truncatingRemainder(dividingBy: 1)
-            let fade = sin(travel * .pi) * (0.25 + 0.75 * level)
-            for tail in 0..<3 {
-                let position = travel - Double(tail) * 0.022
+            let size = transform.a * (0.14 + 0.28 * level) * sin(travel * .pi).squareRoot()
+            for step in 0..<trail {
+                let position = travel - Double(step) * 0.022
                 guard position >= 0 else { continue }
+                let r = size * (1 - CGFloat(step) * 0.22)
                 let point = sample(nerve, position)
-                let r = transform.a * (0.16 + 0.26 * level) * (1 - CGFloat(tail) * 0.2)
-                context.fill(circle(point, r), with: .color((tail == 0 ? Color.white : AppTheme.stat(nerve.stat)).opacity(fade * (1 - Double(tail) * 0.32))))
+                let rect = CGRect(x: point.x - r, y: point.y - r, width: r * 2, height: r * 2)
+                if step == 0 {
+                    heads.addEllipse(in: rect)
+                } else {
+                    tails[nerve.stat, default: Array(repeating: Path(), count: trail - 1)][step - 1].addEllipse(in: rect)
+                }
             }
         }
+        for (stat, steps) in tails {
+            for (step, path) in steps.enumerated() {
+                context.fill(path, with: .color(AppTheme.stat(stat).opacity(0.6 - 0.25 * Double(step))))
+            }
+        }
+        context.fill(heads, with: .color(.white.opacity(0.85)))
     }
 
     private func drawSurge(_ context: GraphicsContext, _ surge: Surge, _ age: Double) {

@@ -23,12 +23,28 @@ final class DayPlanTests: XCTestCase {
                  plan: DayPlan(sleep: .middle, energy: .middle, aims: [.fog], riteIds: plan, setAsideIds: aside))
     }
 
-    func testPlansStayShort() {
-        XCTAssertEqual(priorities(plan(.low, .low)).count, 2)
-        XCTAssertEqual(priorities(plan(.middle, .middle)).count, 3)
-        XCTAssertEqual(priorities(plan(.high, .high)).count, 5)
-        XCTAssertEqual(priorities(plan(.high, .high, fullness: .high)).count, 7)
+    func testPlansGrowWithTheDayAndTheAims() {
+        XCTAssertEqual(priorities(plan(.low, .low)).count, 3)
+        XCTAssertEqual(priorities(plan(.middle, .middle)).count, 4)
+        XCTAssertEqual(priorities(plan(.high, .high)).count, 6)
         XCTAssertFalse(priorities(plan(.low, .low)).contains { $0.guide.effort == .hard })
+        for (phase, hour) in [(DayPhase.morning, 8), (.day, 15), (.night, 21)] {
+            var last = (0, 0)
+            for count in 1...4 {
+                let suggestion = plan(.middle, .middle, Array(DayPlan.aimChoices.map(\.stat).prefix(count)), phase: phase, hour: hour)
+                let now = (priorities(suggestion).count, suggestion.bonus.count)
+                XCTAssertGreaterThan(now.0, last.0, "\(count) aims at \(hour)")
+                XCTAssertGreaterThan(now.1, last.1, "\(count) aims at \(hour)")
+                last = now
+            }
+        }
+    }
+
+    func testEveryAimGetsSeveralChoices() {
+        let aims: [Stat] = [.focus, .social, .body]
+        let suggestion = plan(.middle, .middle, aims)
+        let offered = (suggestion.rites.filter { !basics.contains($0) } + suggestion.bonus).compactMap(RiteCatalog.rite)
+        for aim in aims { XCTAssertGreaterThanOrEqual(offered.filter { $0.effects[aim] >= 6 }.count, 3, "\(aim)") }
     }
 
     func testBasicsAreAlwaysInWhileTheyArePossible() {

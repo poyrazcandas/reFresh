@@ -91,19 +91,24 @@ enum PlanMaker {
         var bonus: [String]
     }
 
-    /// How many priorities a day can carry on top of the basics.
+    /// How many priorities to suggest on top of the basics. Generous on purpose, and more with
+    /// every aim: taking something out is quicker than looking for something to add.
     static func priorityCount(_ plan: DayPlan, _ context: Context) -> Int {
-        let base = [2, 2, 3, 4, 5][plan.sleep.rawValue + plan.energy.rawValue]
-        let count = max(1, base + [-1, 0, 2][plan.fullness.rawValue])
-        guard context.phase == .night else { return count }
-        return min(count, isEvening(context.hour) ? 2 : 1)
+        let base = [3, 3, 4, 5, 6][plan.sleep.rawValue + plan.energy.rawValue] + [-1, 0, 2][plan.fullness.rawValue]
+        let more = extraAims(plan)
+        guard context.phase == .night else { return min(12, base + more * (plan.gentle ? 1 : 2)) }
+        // An evening is short, and a late night shorter still.
+        return isEvening(context.hour) ? min(base, 4) + more : min(base, 2) + (more + 1) / 2
     }
 
     static func bonusCount(_ plan: DayPlan, _ context: Context) -> Int {
-        let base = plan.gentle ? 2 : 4
-        let count = max(1, base + [-2, 0, 2][plan.fullness.rawValue])
-        return context.phase == .night ? min(count, 2) : count
+        let base = (plan.gentle ? 4 : 6) + [-2, 0, 2][plan.fullness.rawValue]
+        let more = extraAims(plan)
+        guard context.phase == .night else { return min(14, base + more * 2) }
+        return isEvening(context.hour) ? min(base, 6) + more * 2 : min(base, 3) + (more + 1) / 2
     }
+
+    private static func extraAims(_ plan: DayPlan) -> Int { max(0, plan.aims.count - 1) }
 
     /// Whether a rite can still be planned: its block is not over and the hour suits it.
     static func isOpen(_ rite: Rite, _ context: Context) -> Bool {
@@ -124,7 +129,11 @@ enum PlanMaker {
             context.completed.contains($0.id) || (context.essentials.contains($0.id) && isOpen($0, context))
         }.map(\.id))
         var priorities = positive.filter { chosen.contains($0.id) && !context.essentials.contains($0.id) }
-        var pool = positive.filter { !chosen.contains($0.id) && !context.essentials.contains($0.id) && isOpen($0, context) }
+        // A long list must not fall back on things that need gear or that a rough day cannot carry.
+        var pool = positive.filter {
+            !chosen.contains($0.id) && !context.essentials.contains($0.id) && isOpen($0, context)
+                && !($0.guide.special && !context.known.contains($0.id)) && !($0.guide.effort == .hard && answers.gentle)
+        }
 
         func pick(from open: [Rite], beside picked: [Rite], after earlier: [Rite] = []) -> Rite? {
             // With several aims, each pick serves the one that has got the least so far.
@@ -134,7 +143,8 @@ enum PlanMaker {
                 // Each further rite of one kind or block is worth less, so a short list stays varied.
                 let sameKind = picked.filter { $0.category == rite.category }.count
                 let sameBlock = picked.filter { $0.slot == rite.slot }.count
-                return score(rite, answers, context, aims: next) - Double(sameKind * 24 + sameBlock * 2)
+                let offAim = next.contains { gain(rite, $0) <= 0 } ? 40 : 0
+                return score(rite, answers, context, aims: next) - Double(sameKind * 24 + sameBlock * 2 + offAim)
             }.first
         }
 

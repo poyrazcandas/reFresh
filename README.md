@@ -5,7 +5,7 @@ A native macOS daily planner, evolved from [simply](https://github.com/poyrazcan
 **Sanctum** is the main screen, and it guides today one step at a time. Say how you slept, how much energy you have, and what today is for, and it suggests a short plan in three levels that you can change:
 
 - **Daily basics** are the things most days need, like brushing your teeth, a shower and a real meal. They are one-click tiles at the top, and you choose which rites belong there.
-- **Priorities** are the few rites that matter most today, usually two to five.
+- **Priorities** are the few rites that matter most today, more with every goal you pick for the day. The suggestion is generous, so you mostly take things out instead of searching for them.
 - **If you have time** holds a few extras, folded away. They never count against the day.
 
 Then it shows the next rite with a reason, steps to walk through where they help, and an easy version for rough days. "All rites" (⌘L) brings back the full lists.

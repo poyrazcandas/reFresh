@@ -114,7 +114,13 @@ struct RiteDetailView: View {
                     GuideButton(title: "Start", symbol: "play.fill", role: .primary) { store.startSession(rite); onStart() }
                 }
                 GuideButton(title: done ? "Undo" : (rite.negative ? "Mark" : "Done"), symbol: done ? "arrow.uturn.left" : "checkmark") { onToggle(rite) }
-                planAction
+            }
+            planAction
+            if !rite.negative {
+                let basic = store.essentials.contains(rite.id)
+                GuideButton(title: basic ? "Remove from daily basics" : "Make it a daily basic", symbol: basic ? "star.slash" : "star", role: .quiet) {
+                    store.setEssential(rite.id, !basic)
+                }
             }
         }
     }
@@ -131,7 +137,8 @@ struct RiteDetailView: View {
                     }
                 }
             } else {
-                GuideButton(title: "Add to plan", symbol: "plus", role: .quiet) {
+                GuideButton(title: "Make it a priority", symbol: "plus", role: .quiet) {
+                    plan.bonusIds.removeAll { $0 == rite.id }
                     plan.riteIds.append(rite.id)
                     store.setPlan(plan)
                 }

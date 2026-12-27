@@ -56,6 +56,9 @@ final class TrackerStore: ObservableObject {
     var habits: [Habit] { RiteCatalog.habits }
     var autoPhase: DayPhase { DayPhase.automatic(at: now) }
     var activePhase: DayPhase { phaseOverride ?? autoPhase }
+    var essentials: Set<String> { Set(data.essentialIds ?? RiteCatalog.defaultEssentials) }
+    /// The daily basics in the order of the day.
+    var basics: [Rite] { let ids = essentials; return RiteCatalog.rites.filter { ids.contains($0.id) && !$0.negative } }
     var logs: [String: DailyLog] { data.logs }
     var todos: [TodoItem] { data.todos }
     var todoTags: [TodoTag] { data.todoTags }
@@ -148,6 +151,36 @@ final class TrackerStore: ObservableObject {
         registerUndo("Plan Change", on: key) { $0.setPlan(previous, dateKey: key) }
     }
 
+    /// Adds or drops a daily basic, and moves it in today's plan to match.
+    func setEssential(_ id: String, _ isOn: Bool) {
+        guard let rite = RiteCatalog.rite(id: id), !rite.negative, essentials.contains(id) != isOn else { return }
+        var ids = essentials
+        if isOn { ids.insert(id) } else { ids.remove(id) }
+        setEssentialIds(RiteCatalog.rites.map(\.id).filter(ids.contains))
+
+        let today = log(for: todayKey)
+        guard var plan = today.activePlan else { return }
+        let done = today.completedHabitIds.contains(id)
+        if isOn, done || PlanMaker.isOpen(rite, planContext(for: todayKey)) {
+            plan.bonusIds.removeAll { $0 == id }
+            if !plan.riteIds.contains(id) { plan.riteIds.append(id) }
+        } else if !isOn, !done, plan.riteIds.contains(id), plan.rites.count > DayPlan.minimumRites {
+            plan.riteIds.removeAll { $0 == id }
+            plan.setAsideIds.removeAll { $0 == id }
+            plan.bonusIds.append(id)
+        }
+        setPlan(plan, dateKey: todayKey)
+    }
+
+    /// Pass nil for the default set.
+    func setEssentialIds(_ ids: [String]?) {
+        let previous = data.essentialIds
+        guard ids != previous else { return }
+        data.essentialIds = ids
+        persist()
+        registerUndo("Basics", on: todayKey) { $0.setEssentialIds(previous) }
+    }
+
     func planContext(for dateKey: String) -> PlanMaker.Context {
         var recent: [String: Int] = [:]
         for offset in 1...14 {
@@ -158,7 +191,8 @@ final class TrackerStore: ObservableObject {
             hour: Calendar.current.component(.hour, from: now),
             completed: Set(log(for: dateKey).completedHabitIds),
             recent: recent,
-            known: Set(data.logs.values.flatMap(\.completedHabitIds))
+            known: Set(data.logs.values.flatMap(\.completedHabitIds)),
+            essentials: essentials
         )
     }
 

@@ -9,6 +9,7 @@ struct NowCard: View {
     var onToggle: (Rite) -> Void
     var onFinishSession: () -> Void
     var onEditPlan: () -> Void
+    var onShow: (Rite) -> Void
 
     @ViewBuilder
     var body: some View {
@@ -21,6 +22,7 @@ struct NowCard: View {
                 case let .waiting(phase):
                     message("You're done for now", "Your \(phase.title.lowercased()) rites open at 20:00. Until then, the time is yours.") {
                         GuideButton(title: "Start them early", symbol: phase.symbol) { store.phaseOverride = phase }
+                        extraButton
                         GuideButton(title: "Edit plan", role: .quiet, action: onEditPlan)
                     }
                 case let .setAside(count):
@@ -36,8 +38,9 @@ struct NowCard: View {
                         GuideButton(title: "Edit plan", role: .quiet, action: onEditPlan)
                     }
                 case .complete:
-                    message("Plan complete", "All \(log.activePlan?.rites.count ?? 0) planned rites are kept. Anything more is extra.") {
-                        GuideButton(title: "Add to plan", symbol: "plus", action: onEditPlan)
+                    message("That's the day", "Your basics and priorities are done. Anything more is a bonus.") {
+                        extraButton
+                        GuideButton(title: "Edit plan", role: .quiet, action: onEditPlan)
                     }
                 }
             }
@@ -49,6 +52,7 @@ struct NowCard: View {
     private func next(_ rite: Rite, _ reason: String) -> some View {
         let guide = rite.guide
         let gentle = log.activePlan?.gentle == true
+        let basic = store.essentials.contains(rite.id)
         return VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top, spacing: 14) {
                 RiteBadge(rite: rite)
@@ -56,9 +60,9 @@ struct NowCard: View {
                     HStack(alignment: .firstTextBaseline) {
                         Text(rite.title).font(.display(18)).lineLimit(1).minimumScaleFactor(0.8)
                         Spacer()
-                        Text(rite.category.title)
+                        Text(basic ? "Daily basic" : "Priority")
                             .font(.system(size: 12))
-                            .foregroundStyle(AppTheme.mutedText)
+                            .foregroundStyle(basic ? AppTheme.cyan : AppTheme.mutedText)
                             .fixedSize()
                     }
                     Text(gentle ? "Easy version today: \(guide.easy)" : reason)
@@ -76,7 +80,7 @@ struct NowCard: View {
                     GuideButton(title: "Mark done", symbol: "checkmark", role: .primary) { onToggle(rite) }
                 }
                 Spacer(minLength: 0)
-                swapMenu(rite)
+                if !basic { swapMenu(rite) }
                 GuideButton(title: "Not today", role: .quiet) {
                     guard var plan = log.plan else { return }
                     plan.setAsideIds.append(rite.id)
@@ -89,6 +93,14 @@ struct NowCard: View {
         .onHover { hovered = $0 ? rite.id : nil }
     }
 
+    @ViewBuilder
+    private var extraButton: some View {
+        if let rite = DayGuide.bonus(log: log, hour: store.planContext(for: log.date).hour) {
+            GuideButton(title: rite.title, symbol: "plus") { onShow(rite) }
+                .help("Something extra, if you have time")
+        }
+    }
+
     private func swapMenu(_ rite: Rite) -> some View {
         let options = log.activePlan.map { PlanMaker.alternatives(to: rite, plan: $0, context: store.planContext(for: log.date)) } ?? []
         return Menu {
@@ -98,6 +110,7 @@ struct NowCard: View {
                         Button(option.title) {
                             guard var plan = log.plan else { return }
                             plan.riteIds = plan.riteIds.map { $0 == rite.id ? option.id : $0 }
+                            plan.bonusIds.removeAll { $0 == option.id }
                             plan.setAsideIds.removeAll { $0 == option.id }
                             store.setPlan(plan)
                         }

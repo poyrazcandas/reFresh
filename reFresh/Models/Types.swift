@@ -171,6 +171,8 @@ struct TrackerData: Codable, Hashable {
     var todos: [TodoItem]
     var todoTags: [TodoTag]
     var calendarSources: [CalendarSource]
+    /// The daily basics the user chose. Nil means the default set.
+    var essentialIds: [String]?
 
     static let empty = TrackerData(
         habits: [],
@@ -181,7 +183,7 @@ struct TrackerData: Codable, Hashable {
     )
 
     enum CodingKeys: String, CodingKey {
-        case habits, logs, todos, todoTags, calendarSources
+        case habits, logs, todos, todoTags, calendarSources, essentialIds
     }
 
     init(
@@ -189,13 +191,15 @@ struct TrackerData: Codable, Hashable {
         logs: [String: DailyLog],
         todos: [TodoItem],
         todoTags: [TodoTag],
-        calendarSources: [CalendarSource]
+        calendarSources: [CalendarSource],
+        essentialIds: [String]? = nil
     ) {
         self.habits = habits
         self.logs = logs
         self.todos = todos
         self.todoTags = todoTags
         self.calendarSources = calendarSources
+        self.essentialIds = essentialIds
     }
 
     init(from decoder: Decoder) throws {
@@ -205,6 +209,7 @@ struct TrackerData: Codable, Hashable {
         todos = try c.decodeIfPresent([TodoItem].self, forKey: .todos) ?? []
         todoTags = try c.decodeIfPresent([TodoTag].self, forKey: .todoTags) ?? []
         calendarSources = try c.decodeIfPresent([CalendarSource].self, forKey: .calendarSources) ?? []
+        essentialIds = try? c.decodeIfPresent([String].self, forKey: .essentialIds)
     }
 }
 

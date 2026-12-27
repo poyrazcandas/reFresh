@@ -2,7 +2,13 @@
 
 A native macOS daily planner, evolved from [simply](https://github.com/poyrazcandas/simply). The rites are fixed. Checking them lights up a nervous system.
 
-**Sanctum** is the main screen, and it guides today one step at a time. Say how you slept, how much energy you have, how full the day should be and what belongs in it (sports, work, people and so on), and it suggests a varied plan that you can change. Then it shows the next rite with a reason, steps to walk through where they help, and an easy version for rough days. "All rites" (⌘L) brings back the full lists.
+**Sanctum** is the main screen, and it guides today one step at a time. Say how you slept, how much energy you have, and what today is for, and it suggests a short plan in three levels that you can change:
+
+- **Daily basics** are the things most days need, like brushing your teeth, a shower and a real meal. They are one-click tiles at the top, and you choose which rites belong there.
+- **Priorities** are the few rites that matter most today, usually two to five.
+- **If you have time** holds a few extras, folded away. They never count against the day.
+
+Then it shows the next rite with a reason, steps to walk through where they help, and an easy version for rough days. "All rites" (⌘L) brings back the full lists.
 
 The figure is the readout: each stat is labelled at the part of the body it lights (Focus in the brain, Energy at the heart, Discipline down the spine, Calm in the gut, Social in the arms, Body in the legs, Brain Fog around the head). Hover a rite to preview what it changes, click to keep it.
 
@@ -14,9 +20,9 @@ The figure is the readout: each stat is labelled at the part of the body it ligh
 
 - Morning rites open 05:00–11:59, day 12:00–19:59, night 20:00–04:59. Day rites are always visible, and Morning / Day / Night override the clock.
 - A day ends at 05:00, not midnight, so a night rite checked at 01:00 counts for the evening it belongs to.
-- With a plan, Day Readiness is the share of the plan you kept. Without one, it is 100% at 15 rites: 5 morning, 5 day and 5 night. Extra rites still raise the other stats.
+- With a plan, Day Readiness is the share of your basics and priorities you kept. Without one, it is 100% at 15 rites: 5 morning, 5 day and 5 night. Extra rites still raise the other stats.
 - "Not today" stops suggesting a rite but leaves it open, so skipping never raises the score.
-- Every rite belongs to a block (morning, day, night) and a category inside it. Categories fold in the full lists.
+- Every rite belongs to a block (morning, day, night) and a category inside it. In the full lists the categories start folded and still show what is planned or done.
 - Activities that need gear or a venue are only suggested by themselves once you have done them. You can always add them.
 - The suggestion rules live in `Models/DayPlan.swift`. Rites and their texts are in `Models/RiteCatalog.swift`, `Models/RiteGuide.swift` and `Models/MoreRites.swift`. Nothing leaves your Mac.
 - Weather marks are negative. Rest days never break a streak.

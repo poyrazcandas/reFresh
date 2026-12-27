@@ -7,14 +7,14 @@ struct RiteGroup: View {
     @Binding var hovered: String?
     var onToggle: (Rite) -> Void
     @EnvironmentObject private var store: TrackerStore
-    /// Categories the user has folded away, as "slot.category" separated by commas.
-    @AppStorage("foldedCategories") private var folded = "weather.weather"
+    /// Categories the user has opened, as "slot.category" separated by commas. All start folded.
+    @AppStorage("openCategories") private var opened = ""
 
     var body: some View {
         let rites = RiteCatalog.rites(slot: slot)
         VStack(alignment: .leading, spacing: 1) {
             if slot == .weather {
-                // Folded, it still shows what is marked.
+                // Folded, a group still shows what is marked or planned.
                 foldButton(.weather) {
                     Text(title).font(.display(13))
                     chevron(.weather)
@@ -46,13 +46,17 @@ struct RiteGroup: View {
     }
 
     private func rows(_ rites: [Rite], _ category: RiteCategory) -> some View {
-        ForEach(isFolded(category) ? rites.filter { completed.contains($0.id) } : rites) { rite in
+        let planned = Set(store.log(for: store.selectedDateKey).activePlan?.riteIds ?? [])
+        let visible = isFolded(category)
+            ? rites.filter { !store.essentials.contains($0.id) && (completed.contains($0.id) || planned.contains($0.id)) }
+            : rites
+        return ForEach(visible) { rite in
             RiteRow(rite: rite, checked: completed.contains(rite.id), hovered: $hovered) { onToggle(rite) }
         }
     }
 
     private func key(_ category: RiteCategory) -> String { "\(slot.rawValue).\(category.rawValue)" }
-    private func isFolded(_ category: RiteCategory) -> Bool { folded.split(separator: ",").contains { $0 == key(category) } }
+    private func isFolded(_ category: RiteCategory) -> Bool { !opened.split(separator: ",").contains { $0 == key(category) } }
 
     private func chevron(_ category: RiteCategory) -> some View {
         Image(systemName: "chevron.right")
@@ -63,9 +67,9 @@ struct RiteGroup: View {
 
     private func foldButton<Label: View>(_ category: RiteCategory, @ViewBuilder label: () -> Label) -> some View {
         Button {
-            var keys = folded.split(separator: ",").map(String.init)
-            if isFolded(category) { keys.removeAll { $0 == key(category) } } else { keys.append(key(category)) }
-            folded = keys.joined(separator: ",")
+            var keys = opened.split(separator: ",").map(String.init)
+            if isFolded(category) { keys.append(key(category)) } else { keys.removeAll { $0 == key(category) } }
+            opened = keys.joined(separator: ",")
         } label: {
             HStack(spacing: 6, content: label)
                 .padding(.horizontal, 8)
@@ -142,16 +146,19 @@ private struct RiteRow: View {
                     .foregroundStyle(checked ? AppTheme.mutedText : AppTheme.text)
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
-                Spacer(minLength: 4)
+                    .layoutPriority(1)
+                Spacer(minLength: 4).layoutPriority(-1)
                 if inPlan {
                     Circle().fill(AppTheme.cyan).frame(width: 5, height: 5).help("In the plan for this day")
                 }
                 if let top = rite.effects.strongest {
-                    Text("\(top.value.signed) \(top.stat.shortName)")
-                        .font(.system(size: 11).monospacedDigit())
-                        .foregroundStyle(hovered == rite.id ? AppTheme.text : AppTheme.mutedText)
-                        .lineLimit(1)
-                        .fixedSize()
+                    // A long name comes first; the stat's own name gives way.
+                    ViewThatFits(in: .horizontal) {
+                        Text("\(top.value.signed) \(top.stat.shortName)").fixedSize()
+                        Text(top.value.signed).fixedSize()
+                    }
+                    .font(.system(size: 11).monospacedDigit())
+                    .foregroundStyle(hovered == rite.id ? AppTheme.text : AppTheme.mutedText)
                 }
             }
             .padding(.leading, 8)

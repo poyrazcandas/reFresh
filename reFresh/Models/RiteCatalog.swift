@@ -30,11 +30,20 @@ enum RiteCategory: String, Codable, CaseIterable, Identifiable, Hashable {
         }
     }
 
+    /// Short enough to sit at the end of a row.
+    var shortTitle: String {
+        switch self {
+        case .care: return "Body care"
+        case .food: return "Food"
+        case .movement: return "Sports"
+        case .work: return "Work"
+        case .home: return "Home"
+        default: return title
+        }
+    }
+
     /// The ones worth asking for by name, with a label short enough for a button.
-    static let requestable: [(category: RiteCategory, title: String)] = [
-        (.movement, "Sports"), (.work, "Work"), (.mind, "Mind"),
-        (.people, "People"), (.creative, "Creative"), (.home, "Home"),
-    ]
+    static let requestable: [RiteCategory] = [.movement, .work, .mind, .people, .creative, .home]
 }
 
 struct StatDelta: Hashable {
@@ -67,6 +76,24 @@ struct Rite: Identifiable, Hashable {
 
     var asHabit: Habit {
         Habit(id: id, title: title, category: habitCategory)
+    }
+}
+
+extension Rite {
+    /// For the small tiles of the daily basics.
+    var shortTitle: String {
+        switch id {
+        case "811f066c-cc88-4656-8e7c-f2de212f1cc9": return "Brush teeth"
+        case "a7ee3d5e-a056-44bc-8b32-ae6f741c81f4": return "Face, sunscreen"
+        case "rite.shower": return "Shower"
+        case "rite.meal": return "Real meal"
+        case "2ac3a37b-3d1d-4fc9-ad38-819e4e586186": return "2L water"
+        case "0c5e7b00-a1fc-4c88-a2bf-33e5815bc21b": return "Night brush"
+        case "rite.bedontime": return "Bed on time"
+        case "29f867cb-d114-4b44-8726-4166f59e7716": return "Vitamins"
+        case "rite.noscroll": return "No scrolling"
+        default: return title
+        }
     }
 }
 
@@ -118,6 +145,17 @@ enum RiteCatalog {
     ] + MoreRites.rites(.weather)
 
     static var habits: [Habit] { rites.filter { !$0.negative }.map(\.asHabit) }
+
+    /// What most days need whatever else happens. The user can change the set.
+    static let defaultEssentials: [String] = [
+        "811f066c-cc88-4656-8e7c-f2de212f1cc9", // Brush + water floss
+        "a7ee3d5e-a056-44bc-8b32-ae6f741c81f4", // Face wash + sunscreen
+        "rite.shower",
+        "rite.meal",
+        "2ac3a37b-3d1d-4fc9-ad38-819e4e586186", // Drink 2L water
+        "0c5e7b00-a1fc-4c88-a2bf-33e5815bc21b", // Night brush + floss
+        "rite.bedontime",
+    ]
 
     static var ids: Set<String> { Set(rites.map(\.id)) }
 

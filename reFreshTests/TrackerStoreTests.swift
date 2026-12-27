@@ -73,6 +73,24 @@ final class TrackerStoreTests: XCTestCase {
         XCTAssertNil(store.log(for: "2026-12-20").plan)
     }
 
+    func testChosenBasicsAreSavedAndMoveInTodaysPlan() async throws {
+        let store = try await openStore()
+        XCTAssertEqual(store.essentials, Set(RiteCatalog.defaultEssentials))
+        store.setPlan(DayPlan(sleep: .middle, energy: .middle, aim: .fog, riteIds: ["rite.shower", "rite.plan"], bonusIds: ["rite.screens"]), dateKey: store.todayKey)
+
+        store.setEssential("rite.screens", true)
+        XCTAssertEqual(store.log(for: store.todayKey).plan?.riteIds.contains("rite.screens"), true)
+        XCTAssertEqual(store.log(for: store.todayKey).plan?.bonusIds, [])
+        store.setEssential("rite.shower", false)
+        XCTAssertEqual(store.log(for: store.todayKey).plan?.riteIds.contains("rite.shower"), false)
+        XCTAssertFalse(store.basics.contains { $0.id == "rite.shower" })
+        store.flushBeforeQuit()
+        XCTAssertEqual(Set(try saved().essentialIds ?? []), store.essentials)
+
+        store.setEssentialIds(nil)
+        XCTAssertEqual(store.essentials, Set(RiteCatalog.defaultEssentials))
+    }
+
     func testSessionStaysInsideItsSteps() async throws {
         let store = try await openStore()
         let rite = try XCTUnwrap(RiteCatalog.rite(id: "rite.walk"))

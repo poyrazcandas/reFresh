@@ -93,7 +93,7 @@ struct SanctumView: View {
 
     @ViewBuilder
     private func guidedDay(_ log: DailyLog, _ plan: DayPlan, _ stats: PlayerStatsSnapshot) -> some View {
-        let step = DayGuide.step(log: log, phase: store.activePhase, hour: context.hour) ?? .complete
+        let step = DayGuide.step(log: log, phase: store.activePhase, hour: context.hour, essentials: store.essentials) ?? .complete
         let current = currentRite(step)
         PlanPanel(log: log, plan: plan, current: current?.id, focused: $focused, hovered: $hovered, onToggle: toggle) {
             hovered = nil
@@ -102,9 +102,9 @@ struct SanctumView: View {
         .frame(width: 300)
         center {
             figure(stats, deltas(log), caption(stats))
-            NowCard(log: log, step: step, hovered: $hovered, onToggle: toggle, onFinishSession: finishSession) {
+            NowCard(log: log, step: step, hovered: $hovered, onToggle: toggle, onFinishSession: finishSession, onEditPlan: {
                 draft = PlanDraft(log: log, context: context)
-            }
+            }, onShow: { focused = $0.id })
         }
         VStack(spacing: 14) {
             ScrollView {
@@ -145,12 +145,12 @@ struct SanctumView: View {
     @ViewBuilder
     private func planner(_ log: DailyLog, _ completed: Set<String>, _ stats: PlayerStatsSnapshot) -> some View {
         let current = draftBinding.wrappedValue
-        PlannerQuestions(draft: draftBinding, context: context).frame(width: 300)
+        PlannerQuestions(draft: draftBinding, context: context, hovered: $hovered).frame(width: 300)
         center {
             figure(stats, hovered == nil ? projection(current.plan, log, stats) : deltas(log),
                    hovered.flatMap(RiteCatalog.rite)?.detail ?? "What keeping this plan would change today")
             if store.session != nil { SessionCard(onFinish: finishSession) }
-            PlannerSummary(draft: current, completed: completed) {
+            PlannerSummary(draft: current, context: context) {
                 hovered = nil
                 focused = nil
                 store.setPlan(current.plan)
@@ -159,7 +159,7 @@ struct SanctumView: View {
                 if current.isEdit { draft = nil } else { store.showsAllRites = true }
             }
         }
-        PlannerPreview(draft: draftBinding, context: context, completed: completed, hovered: $hovered).frame(width: 300)
+        PlannerPreview(draft: draftBinding, context: context, hovered: $hovered).frame(width: 300)
     }
 
     private func projection(_ plan: DayPlan, _ log: DailyLog, _ stats: PlayerStatsSnapshot) -> [Stat: Int] {
@@ -194,6 +194,10 @@ struct SanctumView: View {
                             Text(plan).font(.system(size: 13, weight: .medium))
                         }
                         .padding(.horizontal, 8)
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        TierHeader(title: "Daily basics", count: "\(store.basics.filter { completed.contains($0.id) }.count) of \(store.basics.count)") { BasicsMenu() }
+                        BasicsGrid(rites: store.basics, completed: completed, hovered: $hovered, onToggle: toggle)
                     }
                     group("Day", .day, completed)
                 }

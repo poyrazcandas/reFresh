@@ -5,11 +5,17 @@ final class DayPlanTests: XCTestCase {
     private let running = "3c0e6538-7fda-41a7-b1f7-9784655bcdf5"
     private let coffee = RiteCatalog.coffeeID
 
-    private func suggest(_ sleep: DayLevel, _ energy: DayLevel, _ aim: Stat = .fog, fullness: DayLevel = .middle, include: [RiteCategory] = [],
-                         phase: DayPhase = .morning, hour: Int = 8, done: Set<String> = []) -> [Rite] {
+    private let basics = Set(RiteCatalog.defaultEssentials)
+
+    private func plan(_ sleep: DayLevel, _ energy: DayLevel, _ aim: Stat = .fog, fullness: DayLevel = .middle, include: [RiteCategory] = [],
+                      phase: DayPhase = .morning, hour: Int = 8, done: Set<String> = []) -> PlanMaker.Suggestion {
         PlanMaker.suggest(DayPlan(sleep: sleep, energy: energy, aim: aim, fullness: fullness, include: include, riteIds: []),
                           context: .init(phase: phase, hour: hour, completed: done))
-            .compactMap(RiteCatalog.rite)
+    }
+
+    /// Only the priorities, without the basics.
+    private func priorities(_ suggestion: PlanMaker.Suggestion) -> [Rite] {
+        suggestion.rites.filter { !basics.contains($0) }.compactMap(RiteCatalog.rite)
     }
 
     private func log(_ plan: [String], done: [String] = [], aside: [String] = []) -> DailyLog {
@@ -17,22 +23,35 @@ final class DayPlanTests: XCTestCase {
                  plan: DayPlan(sleep: .middle, energy: .middle, aim: .fog, riteIds: plan, setAsideIds: aside))
     }
 
-    func testRoughDayIsSmallerAndLighterThanAStrongOne() {
-        let rough = suggest(.low, .low), strong = suggest(.high, .high)
-        XCTAssertEqual(rough.count, 10)
-        XCTAssertEqual(strong.count, 22)
-        XCTAssertLessThan(suggest(.middle, .middle, fullness: .low).count, suggest(.middle, .middle, fullness: .high).count)
-        XCTAssertFalse(rough.contains { $0.guide.effort == .hard })
+    func testPlansStayShort() {
+        XCTAssertEqual(priorities(plan(.low, .low)).count, 2)
+        XCTAssertEqual(priorities(plan(.middle, .middle)).count, 3)
+        XCTAssertEqual(priorities(plan(.high, .high)).count, 5)
+        XCTAssertEqual(priorities(plan(.high, .high, fullness: .high)).count, 7)
+        XCTAssertFalse(priorities(plan(.low, .low)).contains { $0.guide.effort == .hard })
+    }
+
+    func testBasicsAreAlwaysInWhileTheyArePossible() {
+        XCTAssertTrue(basics.isSubset(of: plan(.low, .low).rites))
+        XCTAssertTrue(basics.isSubset(of: RiteCatalog.ids))
+        let late = plan(.middle, .middle, phase: .night, hour: 23).rites
+        XCTAssertTrue(late.contains("rite.bedontime"))
+        XCTAssertFalse(late.contains("811f066c-cc88-4656-8e7c-f2de212f1cc9"), "The morning is over")
     }
 
     func testEverySuggestionIsSensible() {
         for sleep in DayLevel.allCases { for energy in DayLevel.allCases { for aim in DayPlan.aims.map(\.stat) { for (phase, hour) in [(DayPhase.morning, 8), (.day, 15), (.day, 19), (.night, 21), (.night, 23)] {
-            let rites = suggest(sleep, energy, aim, phase: phase, hour: hour)
-            XCTAssertGreaterThanOrEqual(rites.count, DayPlan.minimumRites)
+            let suggestion = plan(sleep, energy, aim, phase: phase, hour: hour)
+            let picked = priorities(suggestion), bonus = suggestion.bonus.compactMap(RiteCatalog.rite)
+            let rites = suggestion.rites.compactMap(RiteCatalog.rite) + bonus
+            XCTAssertFalse(picked.isEmpty)
+            XCTAssertFalse(bonus.isEmpty)
+            XCTAssertTrue(Set(suggestion.rites).isDisjoint(with: suggestion.bonus))
+            XCTAssertTrue(basics.isDisjoint(with: suggestion.bonus))
             XCTAssertFalse(rites.contains { $0.negative })
-            XCTAssertLessThanOrEqual(rites.filter { $0.guide.kind == .workout }.count, 1)
-            XCTAssertLessThanOrEqual(rites.filter { $0.guide.kind == .stillness }.count, 1)
-            XCTAssertGreaterThanOrEqual(Set(rites.map(\.category)).count, 2)
+            XCTAssertLessThanOrEqual(picked.filter { $0.guide.kind == .workout }.count, 1)
+            XCTAssertLessThanOrEqual(picked.filter { $0.guide.kind == .stillness }.count, 1)
+            if picked.count > 1 { XCTAssertGreaterThanOrEqual(Set(picked.map(\.category)).count, 2) }
             if hour >= 17 { XCTAssertFalse(rites.contains { $0.slot == .day && $0.guide.daytimeOnly }) }
             if hour >= 22 { XCTAssertTrue(rites.allSatisfy { $0.slot == .night }) }
             if hour >= 14 { XCTAssertFalse(rites.contains { $0.id == coffee || $0.slot == .morning }) }
@@ -40,29 +59,19 @@ final class DayPlanTests: XCTestCase {
     }
 
     func testRequestedKindsAreIncluded() {
-        for item in RiteCategory.requestable {
-            XCTAssertTrue(suggest(.low, .low, include: [item.category]).contains { $0.category == item.category }, item.title)
-            XCTAssertTrue(suggest(.middle, .middle, include: [item.category], phase: .day, hour: 18).contains { $0.category == item.category }, item.title)
+        for category in RiteCategory.requestable {
+            XCTAssertTrue(priorities(plan(.low, .low, include: [category])).contains { $0.category == category }, category.title)
+            XCTAssertTrue(priorities(plan(.middle, .middle, include: [category], phase: .day, hour: 18)).contains { $0.category == category }, category.title)
         }
-        XCTAssertLessThanOrEqual(suggest(.high, .high, .body, fullness: .high, include: [.movement]).filter { $0.guide.kind == .workout }.count, 2)
     }
 
     func testSpecialActivitiesWaitUntilTheyHaveBeenDone() {
         let body = DayPlan(sleep: .high, energy: .high, aim: .body, fullness: .high, include: [.movement], riteIds: [])
         func special(regular: String?) -> [String] {
-            PlanMaker.suggest(body, context: .init(phase: .morning, hour: 8, recent: regular.map { [$0: 10] } ?? [:], known: regular.map { [$0] } ?? [])).filter { RiteCatalog.rite(id: $0)!.guide.special }
+            PlanMaker.suggest(body, context: .init(phase: .morning, hour: 8, recent: regular.map { [$0: 10] } ?? [:], known: regular.map { [$0] } ?? [])).rites.filter { RiteCatalog.rite(id: $0)!.guide.special }
         }
         XCTAssertEqual(special(regular: nil), [])
         XCTAssertEqual(special(regular: "rite.swimming"), ["rite.swimming"])
-    }
-
-    func testIdeasAreFreshAndVaried() {
-        let context = PlanMaker.Context(phase: .day, hour: 18)
-        let plan = DayPlan(sleep: .middle, energy: .middle, aim: .fog, riteIds: suggest(.middle, .middle, phase: .day, hour: 18).map(\.id))
-        let ideas = PlanMaker.ideas(.day, plan: plan, context: context)
-        XCTAssertEqual(ideas.count, 3)
-        XCTAssertEqual(Set(ideas.map(\.category)).count, 3)
-        XCTAssertTrue(ideas.allSatisfy { !plan.riteIds.contains($0.id) && !$0.guide.daytimeOnly })
     }
 
     func testPlansSavedBeforeCategoriesStillOpen() throws {
@@ -72,7 +81,7 @@ final class DayPlanTests: XCTestCase {
     }
 
     func testDoneRitesStayInThePlan() {
-        XCTAssertTrue(suggest(.low, .low, phase: .night, hour: 22, done: [running]).contains { $0.id == running })
+        XCTAssertTrue(plan(.low, .low, phase: .night, hour: 22, done: [running]).rites.contains(running))
     }
 
     func testReadinessFollowsThePlanAndIgnoresExtras() {
@@ -104,6 +113,19 @@ final class DayPlanTests: XCTestCase {
         XCTAssertEqual(step(["rite.bed", "rite.walk", "rite.plan"], .night, 22, aside: ["rite.screens"]), .setAside(1))
         XCTAssertEqual(step(plan, .night, 22), .complete)
         XCTAssertNil(DayGuide.step(log: DailyLog(date: "2026-12-27"), phase: .day, hour: 13))
+    }
+
+    func testBasicsComeFirstButWaterNeverBlocks() {
+        let water = "2ac3a37b-3d1d-4fc9-ad38-819e4e586186"
+        let queue = DayGuide.queue(log: log(["rite.walk", "rite.shower", water]), phase: .day, hour: 13).map(\.id)
+        XCTAssertEqual(queue, ["rite.shower", "rite.walk", water])
+    }
+
+    func testExtrasNeverCountAgainstTheDay() {
+        var day = log(["rite.bed"], done: ["rite.bed"])
+        day.plan?.bonusIds = ["rite.walk"]
+        XCTAssertEqual(DailyProgress.readiness(day), 100)
+        XCTAssertEqual(DayGuide.bonus(log: day, hour: 13)?.id, "rite.walk")
     }
 
     func testEveryRiteHasAGuideAndAnIcon() {

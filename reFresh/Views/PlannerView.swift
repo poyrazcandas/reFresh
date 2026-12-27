@@ -1,10 +1,11 @@
 import SwiftUI
 
-/// A plan being made. Answers rebuild the suggestion; rites picked by hand stay put.
+/// A plan being made. Answers rebuild the suggestion; what the user moved by hand stays put.
 struct PlanDraft: Equatable {
+    enum Level: Equatable { case priority, bonus, out }
+
     private(set) var plan: DayPlan
-    private var added: Set<String> = []
-    private var removed: Set<String> = []
+    private var moved: [String: Level] = [:]
     let isEdit: Bool
 
     init(log: DailyLog, context: PlanMaker.Context) {
@@ -29,22 +30,32 @@ struct PlanDraft: Equatable {
         rebuild(context)
     }
 
-    mutating func add(_ id: String) {
-        added.insert(id); removed.remove(id)
-        plan.riteIds.append(id)
+    mutating func move(_ id: String, to level: Level) {
+        moved[id] = level
+        place(id, level)
     }
 
-    mutating func remove(_ id: String) {
-        removed.insert(id); added.remove(id)
+    /// Something ticked while planning joins the day; unticked, it leaves again if its time has passed.
+    mutating func setDone(_ rite: Rite, _ done: Bool, context: PlanMaker.Context) {
+        if done || PlanMaker.isOpen(rite, context) { place(rite.id, .priority) } else { place(rite.id, .out) }
+    }
+
+    private mutating func place(_ id: String, _ level: Level) {
         plan.riteIds.removeAll { $0 == id }
-        plan.setAsideIds.removeAll { $0 == id }
+        plan.bonusIds.removeAll { $0 == id }
+        switch level {
+        case .priority: plan.riteIds.append(id)
+        case .bonus: plan.bonusIds.append(id)
+        case .out: plan.setAsideIds.removeAll { $0 == id }
+        }
     }
 
     private mutating func rebuild(_ context: PlanMaker.Context) {
-        let ids = Set(PlanMaker.suggest(plan, context: context))
-            .union(added).subtracting(removed)
-        plan.riteIds = RiteCatalog.rites.map(\.id).filter(ids.contains)
-        plan.setAsideIds = plan.setAsideIds.filter(ids.contains)
+        let suggestion = PlanMaker.suggest(plan, context: context)
+        plan.riteIds = suggestion.rites
+        plan.bonusIds = suggestion.bonus
+        for (id, level) in moved { place(id, level) }
+        plan.setAsideIds = plan.setAsideIds.filter(plan.riteIds.contains)
     }
 }
 
@@ -52,6 +63,8 @@ struct PlannerQuestions: View {
     @EnvironmentObject private var store: TrackerStore
     @Binding var draft: PlanDraft
     var context: PlanMaker.Context
+    @Binding var hovered: String?
+    @AppStorage("showsPlanOptions") private var showsOptions = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -65,14 +78,23 @@ struct PlannerQuestions: View {
                             Text(note).font(.system(size: 14, weight: .medium)).fixedSize(horizontal: false, vertical: true)
                         }
                     }
+                    let past = store.basics.filter { $0.slot != .night || context.phase == .night }
+                    if !past.isEmpty {
+                        question("Which basics are already done?") {
+                            BasicsGrid(rites: past, completed: context.completed, hovered: $hovered) { rite in
+                                let done = !context.completed.contains(rite.id)
+                                var next = draft
+                                store.toggleHabit(rite.id)
+                                next.setDone(rite, done, context: context)
+                                draft = next
+                            }
+                        }
+                    }
                     question("How did you sleep?") {
                         levels(["Badly", "Okay", "Well"], draft.plan.sleep) { draft.answer(sleep: $0, context: context) }
                     }
                     question("How much energy do you have?") {
                         levels(["Low", "Steady", "High"], draft.plan.energy) { draft.answer(energy: $0, context: context) }
-                    }
-                    question("How full should it be?") {
-                        levels(["Light", "Normal", "Full"], draft.plan.fullness) { draft.answer(fullness: $0, context: context) }
                     }
                     question("What is today for?") {
                         LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible())], spacing: 6) {
@@ -81,15 +103,7 @@ struct PlannerQuestions: View {
                             }
                         }
                     }
-                    question("Anything it should include?") {
-                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
-                            ForEach(RiteCategory.requestable, id: \.category) { item in
-                                choice(item.title, selected: draft.plan.include.contains(item.category)) {
-                                    draft.answer(toggling: item.category, context: context)
-                                }
-                            }
-                        }
-                    }
+                    options
                 }
                 .padding(6)
             }
@@ -98,6 +112,35 @@ struct PlannerQuestions: View {
             RecentDaysStrip()
         }
         .glassPanel(padding: 10)
+    }
+
+    @ViewBuilder
+    private var options: some View {
+        Button { showsOptions.toggle() } label: {
+            HStack(spacing: 6) {
+                Text("More options")
+                Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).rotationEffect(.degrees(showsOptions ? 90 : 0))
+            }
+            .font(.system(size: 13, weight: .medium))
+            .foregroundStyle(AppTheme.mutedText)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(showsOptions ? "Open" : "Folded")
+        if showsOptions {
+            question("How full should it be?") {
+                levels(["Light", "Normal", "Full"], draft.plan.fullness) { draft.answer(fullness: $0, context: context) }
+            }
+            question("Anything it should include?") {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
+                    ForEach(RiteCategory.requestable) { category in
+                        choice(category.shortTitle, selected: draft.plan.include.contains(category)) {
+                            draft.answer(toggling: category, context: context)
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private var title: String {
@@ -129,7 +172,7 @@ struct PlannerQuestions: View {
             Text(title)
                 .font(.system(size: 13, weight: selected ? .semibold : .medium))
                 .foregroundStyle(selected ? AppTheme.background : AppTheme.text)
-                .frame(maxWidth: .infinity, minHeight: 34)
+                .frame(maxWidth: .infinity, minHeight: 32)
                 .background(selected ? AppTheme.cyan : AppTheme.raised, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .contentShape(Rectangle())
         }
@@ -139,17 +182,33 @@ struct PlannerQuestions: View {
 }
 
 struct PlannerPreview: View {
+    @EnvironmentObject private var store: TrackerStore
     @Binding var draft: PlanDraft
     var context: PlanMaker.Context
-    var completed: Set<String>
     @Binding var hovered: String?
 
     var body: some View {
+        let basics = draft.plan.rites.filter { context.essentials.contains($0.id) }
+        let priorities = draft.plan.rites.filter { !context.essentials.contains($0.id) }
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                Text(draft.isEdit ? "In your plan" : "Suggested plan").font(.display(14)).padding(.horizontal, 8)
-                // A block that is over only matters for what was already done in it.
-                ForEach(DailyProgress.blocks.filter { slot in !isOver(slot) || draft.plan.rites.contains { $0.slot == slot } }, id: \.self) { block($0) }
+            VStack(alignment: .leading, spacing: 22) {
+                VStack(alignment: .leading, spacing: 4) {
+                    TierHeader(title: "Daily basics", count: "\(basics.count)") { BasicsMenu() }
+                    Text(basics.isEmpty ? "None left for today." : basics.map(\.shortTitle).joined(separator: ", "))
+                        .font(.system(size: 13))
+                        .foregroundStyle(AppTheme.mutedText)
+                        .lineSpacing(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 8)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    TierHeader(title: "Priorities", count: "\(priorities.count)") { addMenu(.priority) }
+                    ForEach(priorities) { row($0, .priority) }
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    TierHeader(title: "If you have time", count: "\(draft.plan.bonusRites.count)") { addMenu(.bonus) }
+                    ForEach(draft.plan.bonusRites) { row($0, .bonus) }
+                }
             }
         }
         .scrollIndicators(.never)
@@ -158,129 +217,101 @@ struct PlannerPreview: View {
         .glassPanel(padding: 10)
     }
 
-    private func block(_ slot: RiteSlot) -> some View {
-        let rites = draft.plan.rites.filter { $0.slot == slot }
-        let rest = RiteCatalog.rites(slot: slot).filter { !draft.plan.riteIds.contains($0.id) }
-        return VStack(alignment: .leading, spacing: 1) {
-            HStack {
-                Text(slot.title)
-                Spacer()
-                Menu("Add") {
-                    ForEach(RiteCatalog.grouped(rest), id: \.category) { group in
-                        Menu(group.category.title) {
-                            ForEach(group.rites) { rite in Button(rite.title) { draft.add(rite.id) } }
+    private func addMenu(_ level: PlanDraft.Level) -> some View {
+        let taken = Set(draft.plan.riteIds).union(draft.plan.bonusIds)
+        return Menu("Add") {
+            ForEach(DailyProgress.blocks, id: \.self) { slot in
+                let open = RiteCatalog.rites(slot: slot).filter { !taken.contains($0.id) && PlanMaker.isOpen($0, context) }
+                if !open.isEmpty {
+                    Section(slot.title) {
+                        ForEach(RiteCatalog.grouped(open), id: \.category) { group in
+                            Menu(group.category.title) {
+                                ForEach(group.rites) { rite in Button(rite.title) { draft.move(rite.id, to: level) } }
+                            }
                         }
                     }
                 }
-                .menuStyle(.button)
-                .buttonStyle(.plain)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .foregroundStyle(AppTheme.cyan)
-                .disabled(rest.isEmpty)
-                .accessibilityLabel("Add a \(slot.title.lowercased()) rite")
-            }
-            .font(.system(size: 13, weight: .semibold))
-            .padding(.horizontal, 8)
-            if rites.isEmpty {
-                Text("Nothing planned").font(.system(size: 13)).foregroundStyle(AppTheme.mutedText).padding(.horizontal, 8).frame(height: 32)
-            }
-            ForEach(RiteCatalog.grouped(rites), id: \.category) { group in
-                CategoryCaption(category: group.category)
-                ForEach(group.rites) { row($0) }
-            }
-            if !isOver(slot) {
-                let ideas = PlanMaker.ideas(slot, plan: draft.plan, context: context)
-                if !ideas.isEmpty {
-                    Text("More ideas")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(AppTheme.mutedText)
-                        .padding(.horizontal, 8)
-                        .padding(.top, 9)
-                        .padding(.bottom, 2)
-                    ForEach(ideas) { idea($0) }
-                }
             }
         }
-    }
-
-    private func isOver(_ slot: RiteSlot) -> Bool {
-        switch slot {
-        case .morning: return context.phase != .morning
-        case .day: return context.phase == .night && !PlanMaker.isEvening(context.hour)
-        case .night, .weather: return false
-        }
-    }
-
-    private func idea(_ rite: Rite) -> some View {
-        Button { hovered = nil; draft.add(rite.id) } label: {
-            HStack(spacing: 9) {
-                Image(systemName: "plus").font(.system(size: 10, weight: .bold)).foregroundStyle(AppTheme.cyan).frame(width: 20)
-                Text(rite.title).font(.system(size: 13)).foregroundStyle(AppTheme.mutedText).lineLimit(1)
-                Spacer(minLength: 0)
-            }
-            .padding(.leading, 8)
-            .frame(height: 30)
-            .background(hovered == rite.id ? AppTheme.raised : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .contentShape(Rectangle())
-        }
+        .menuStyle(.button)
         .buttonStyle(.plain)
-        .onHover { inside in
-            if inside { hovered = rite.id } else if hovered == rite.id { hovered = nil }
-        }
-        .accessibilityLabel("Add \(rite.title)")
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .font(.system(size: 12, weight: .medium))
+        .foregroundStyle(AppTheme.cyan)
+        .accessibilityLabel(level == .priority ? "Add a priority" : "Add something optional")
     }
 
-    private func row(_ rite: Rite) -> some View {
-        HStack(spacing: 9) {
-            Image(systemName: completed.contains(rite.id) ? "checkmark" : rite.icon)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(AppTheme.cyan)
+    private func row(_ rite: Rite, _ level: PlanDraft.Level) -> some View {
+        let done = context.completed.contains(rite.id)
+        let main = level == .priority
+        return HStack(spacing: 9) {
+            Image(systemName: done ? "checkmark" : rite.icon)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(main ? AppTheme.cyan : AppTheme.mutedText)
                 .frame(width: 20)
-            Text(rite.title).font(.system(size: 13, weight: .medium)).lineLimit(1)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(rite.title)
+                    .font(.system(size: main ? 14 : 13, weight: main ? .semibold : .regular))
+                    .foregroundStyle(main ? AppTheme.text : AppTheme.mutedText)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                if main { Text(rite.category.title).font(.system(size: 11)).foregroundStyle(AppTheme.mutedText) }
+            }
             Spacer(minLength: 4)
-            if completed.contains(rite.id) {
-                Text("Done").font(.system(size: 11)).foregroundStyle(AppTheme.mutedText)
+            icon(main ? "arrow.down" : "arrow.up", main ? "Only if there is time" : "Make it a priority") {
+                draft.move(rite.id, to: main ? .bonus : .priority)
             }
-            Button { hovered = nil; draft.remove(rite.id) } label: {
-                Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(AppTheme.mutedText).frame(width: 22, height: 22).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help("Leave it out")
-            .accessibilityLabel("Remove \(rite.title)")
+            icon("xmark", "Leave out \(rite.title)") { draft.move(rite.id, to: .out) }
         }
         .padding(.leading, 8)
         .padding(.trailing, 2)
-        .frame(height: 32)
+        .frame(height: main ? 42 : 30)
         .background(hovered == rite.id ? AppTheme.raised : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         .contentShape(Rectangle())
         .onHover { inside in
             if inside { hovered = rite.id } else if hovered == rite.id { hovered = nil }
         }
     }
+
+    private func icon(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
+        Button { hovered = nil; action() } label: {
+            Image(systemName: symbol)
+                .font(.system(size: 9, weight: .bold))
+                .foregroundStyle(AppTheme.mutedText)
+                .frame(width: 22, height: 26)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(label)
+        .accessibilityLabel(label)
+    }
 }
 
 struct PlannerSummary: View {
     var draft: PlanDraft
-    var completed: Set<String>
+    var context: PlanMaker.Context
     var onStart: () -> Void
     var onCancel: () -> Void
 
     var body: some View {
         let rites = draft.plan.rites
-        let open = rites.filter { !completed.contains($0.id) }
+        let basics = rites.filter { context.essentials.contains($0.id) }.count
+        let priorities = rites.count - basics
+        let ready = rites.count >= DayPlan.minimumRites
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("\(rites.count) rite\(rites.count == 1 ? "" : "s"), " + (open.isEmpty ? "all done" : (open.count == rites.count ? "ready to go" : "\(open.count) to go"))).font(.display(18))
-                Text(note(rites.count))
+                Text("\(basics) basic\(basics == 1 ? "" : "s") and \(priorities) \(priorities == 1 ? "priority" : "priorities")")
+                    .font(.display(18))
+                Text(note(ready))
                     .font(.system(size: 13))
                     .foregroundStyle(AppTheme.mutedText)
                     .lineLimit(2, reservesSpace: true)
             }
             HStack(spacing: 8) {
                 GuideButton(title: draft.isEdit ? "Save plan" : "Start this plan", symbol: draft.isEdit ? "checkmark" : "play.fill", role: .primary, action: onStart)
-                    .disabled(rites.count < DayPlan.minimumRites)
-                    .opacity(rites.count < DayPlan.minimumRites ? 0.4 : 1)
+                    .disabled(!ready)
+                    .opacity(ready ? 1 : 0.4)
                 Spacer()
                 GuideButton(title: draft.isEdit ? "Cancel" : "Skip, show all rites", role: .quiet, action: onCancel)
             }
@@ -289,9 +320,9 @@ struct PlannerSummary: View {
         .glassPanel(padding: 16)
     }
 
-    private func note(_ count: Int) -> String {
-        if count < DayPlan.minimumRites { return "Keep at least \(DayPlan.minimumRites) rites in the plan." }
-        if draft.plan.gentle { return "A light day, with the easy version of each rite. Keep all \(count) and it is a full day." }
-        return "Keep all \(count) and it is a full day. You can change the plan at any time."
+    private func note(_ ready: Bool) -> String {
+        if !ready { return "Add at least one priority to start." }
+        if draft.plan.gentle { return "A light day, with the easy version of each rite. That is all it takes for 100%." }
+        return "That is all it takes for 100%. Everything else is a bonus."
     }
 }

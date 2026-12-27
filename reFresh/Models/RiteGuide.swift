@@ -12,8 +12,8 @@ struct RiteGuide: Hashable {
     var easy: String
     var effort: Effort = .light
     var kind: Kind?
-    /// Worth suggesting on almost any day.
-    var essential = false
+    /// Spread over the whole day, so it is never the urgent next thing.
+    var allDay = false
     /// Belongs at the very end of the night.
     var closesDay = false
     /// Does not suit the evening: it needs daylight, open shops or a long time before bed.
@@ -46,11 +46,11 @@ enum RiteGuides {
         "811f066c-cc88-4656-8e7c-f2de212f1cc9": RiteGuide(
             why: "It is short, it is the same every day, and it is hard to argue with. That makes it a good first promise to keep.",
             steps: ["Water floss along the gum line, top and bottom.", "Brush for two minutes, all sides.", "Spit, but skip the rinse so the fluoride stays."],
-            easy: "Two minutes of brushing. Floss tonight.", essential: true),
+            easy: "Two minutes of brushing. Floss tonight."),
         "rite.sunlight": RiteGuide(
             why: "Bright light early in the day helps set your body clock, which makes it easier to feel awake now and sleepy tonight.",
             steps: ["Step outside, or open the brightest window.", "Stay in the light. Never look straight at the sun.", "Take a few slow breaths before you go back in."], guided: true,
-            easy: "Stand by an open window with your first drink.", essential: true),
+            easy: "Stand by an open window with your first drink."),
         "rite.bed": RiteGuide(
             why: "One finished thing before anything can go wrong, and a room that looks looked after when you come back to it.",
             steps: ["Shake out the duvet.", "Pull everything straight.", "Put the pillows back."],
@@ -95,7 +95,7 @@ enum RiteGuides {
         "2ac3a37b-3d1d-4fc9-ad38-819e4e586186": RiteGuide(
             why: "Being short on water can feel like tiredness or a dull head. Spread it out and you will not have to think about it.",
             steps: ["Fill a bottle and keep it in sight.", "Finish about half by lunch.", "Drink the rest before evening, so it does not wake you."],
-            easy: "One full glass now, one with each meal.", essential: true, daytimeOnly: true),
+            easy: "One full glass now, one with each meal.", allDay: true, daytimeOnly: true),
         "1e1d2058-5271-41b3-a55e-81bd27be4202": RiteGuide(
             why: "Small conversations usually go better than you expect, and every one makes the next easier to start.",
             steps: ["Pick a low-stakes moment: a queue, a class, a café.", "Ask something about the place you are both in.", "Follow up once on what they say.", "Leave while it is still good."],
@@ -111,7 +111,7 @@ enum RiteGuides {
         "rite.meal": RiteGuide(
             why: "A proper meal gives you steadier energy than snacks and coffee, and a real break in the day.",
             steps: ["Get some protein, something green and something filling.", "Sit down at a table.", "Leave the screen out of it."],
-            easy: "Eggs, yogurt or leftovers, on a plate, sitting down.", essential: true),
+            easy: "Eggs, yogurt or leftovers, on a plate, sitting down."),
         "rite.walk": RiteGuide(
             why: "Walking loosens up stuck thinking and gives your eyes something further away than a screen.",
             steps: ["Leave, without a podcast if you can.", "Walk at an easy pace. Look at things far away.", "Slow down on the way back."], guided: true,
@@ -132,7 +132,7 @@ enum RiteGuides {
         "0c5e7b00-a1fc-4c88-a2bf-33e5815bc21b": RiteGuide(
             why: "The night brush matters most, because your mouth makes less saliva while you sleep. It also closes the kitchen.",
             steps: ["Floss between every tooth.", "Brush for two minutes.", "Nothing but water after this."],
-            easy: "Just brush, two minutes.", essential: true),
+            easy: "Just brush, two minutes."),
         "9111f7cc-1d71-4fc1-927b-ed632f32d8f5": RiteGuide(
             why: "Slow stretches and long exhales help your body shift out of the day's gear.",
             steps: ["Fold forward and let your head hang.", "Stretch your hips, one side and then the other. Go slowly.", "Lie on your back and breathe out longer than you breathe in."], guided: true,
@@ -144,7 +144,7 @@ enum RiteGuides {
         "rite.screens": RiteGuide(
             why: "Feeds are built to keep you going. A set stopping point protects the hour that decides how you sleep.",
             steps: ["Set tomorrow's alarm first.", "Plug the phone in outside the bedroom.", "Dim the lights and do something quiet."],
-            easy: "No screen once you are in bed.", essential: true, closesDay: true),
+            easy: "No screen once you are in bed.", closesDay: true),
         "rite.journal": RiteGuide(
             why: "Putting a day into words helps you leave it behind, and later you can see patterns you would never remember.",
             steps: ["What happened that mattered?", "How did it feel?", "What would you keep or change?"],

@@ -15,14 +15,22 @@ struct DayPlan: Codable, Hashable {
     var fullness: DayLevel = .middle
     /// Kinds of rites the user asked to have in it.
     var include: [RiteCategory] = []
+    /// What makes the day full: the daily basics and a few priorities.
     var riteIds: [String]
+    /// Worth doing if there is time. Never counted against the day.
+    var bonusIds: [String] = []
     /// "Not today": no longer suggested, but still counted as open.
     var setAsideIds: [String] = []
 
-    static let minimumRites = 3
+    static let minimumRites = 1
 
     var rites: [Rite] {
         let ids = Set(riteIds)
+        return RiteCatalog.rites.filter { ids.contains($0.id) && !$0.negative }
+    }
+
+    var bonusRites: [Rite] {
+        let ids = Set(bonusIds).subtracting(riteIds)
         return RiteCatalog.rites.filter { ids.contains($0.id) && !$0.negative }
     }
 
@@ -45,6 +53,7 @@ extension DayPlan {
         fullness = try c.decodeIfPresent(DayLevel.self, forKey: .fullness) ?? .middle
         include = try c.decodeIfPresent([RiteCategory].self, forKey: .include) ?? []
         riteIds = try c.decode([String].self, forKey: .riteIds)
+        bonusIds = try c.decodeIfPresent([String].self, forKey: .bonusIds) ?? []
         setAsideIds = try c.decodeIfPresent([String].self, forKey: .setAsideIds) ?? []
     }
 }
@@ -57,7 +66,8 @@ extension DailyLog {
     }
 }
 
-/// Picks a varied set of rites from a few answers. Plain rules, nothing leaves the Mac.
+/// Builds a short plan: the daily basics, a few priorities, and extras for spare time.
+/// Plain rules, nothing leaves the Mac.
 enum PlanMaker {
     struct Context {
         var phase: DayPhase
@@ -67,81 +77,85 @@ enum PlanMaker {
         var recent: [String: Int] = [:]
         /// Everything ever kept.
         var known: Set<String> = []
+        var essentials: Set<String> = Set(RiteCatalog.defaultEssentials)
     }
 
-    /// Rites per block: about 10 on a rough day, 22 on a strong one, then scaled by fullness.
-    static func size(_ plan: DayPlan) -> [RiteSlot: Int] {
-        let base: (Int, Int, Int)
-        switch plan.sleep.rawValue + plan.energy.rawValue {
-        case 0: base = (3, 4, 3)
-        case 1: base = (4, 5, 4)
-        case 2: base = (4, 7, 5)
-        case 3: base = (5, 8, 5)
-        default: base = (6, 10, 6)
-        }
-        let scale = [0.6, 1.0, 1.4][plan.fullness.rawValue]
-        func scaled(_ count: Int) -> Int { max(2, Int((Double(count) * scale).rounded())) }
-        return [.morning: scaled(base.0), .day: scaled(base.1), .night: scaled(base.2)]
+    struct Suggestion: Equatable {
+        var rites: [String]
+        var bonus: [String]
     }
 
-    /// Rite IDs for the answers in `answers`; its own rite list is ignored.
-    static func suggest(_ answers: DayPlan, context: Context) -> [String] {
-        var sizes = size(answers)
-        // A block that has passed is not planned after the fact, but the early evening still has room for some of the day.
-        switch context.phase {
-        case .morning: break
-        case .day: sizes[.morning] = 0
-        case .night:
-            sizes[.morning] = 0
-            sizes[.day] = isEvening(context.hour) ? ((sizes[.day] ?? 0) + 1) / 2 : 0
-        }
-
-        var chosen = Set(RiteCatalog.rites.filter { !$0.negative && context.completed.contains($0.id) }.map(\.id))
-        for slot in DailyProgress.blocks {
-            let wanted = sizes[slot] ?? 0
-            guard wanted > 0 else { continue }
-            var picked = RiteCatalog.rites(slot: slot).filter { chosen.contains($0.id) }
-            var pool = candidates(slot, answers, context).filter { !chosen.contains($0.id) }
-
-            func take(_ rite: Rite) {
-                picked.append(rite)
-                chosen.insert(rite.id)
-                pool.removeAll { $0.id == rite.id }
-            }
-            // Everything asked for by name gets in first.
-            for category in answers.include where !picked.contains(where: { $0.category == category }) {
-                let match = highestFirst(pool.filter { $0.category == category }) { score($0, answers, context) }.first
-                if let match, picked.count < wanted { take(match) }
-            }
-            while picked.count < wanted {
-                let open = pool.filter { !clashes($0, with: chosen, answers) }
-                // Each further rite of one kind is worth less, so a day stays varied.
-                let best = highestFirst(open) { rite in
-                    let same = picked.filter { $0.category == rite.category }.count
-                    return score(rite, answers, context) - Double(same * 9)
-                }.first
-                guard let best else { break }
-                take(best)
-            }
-        }
-        return RiteCatalog.rites.map(\.id).filter(chosen.contains)
+    /// How many priorities a day can carry on top of the basics.
+    static func priorityCount(_ plan: DayPlan, _ context: Context) -> Int {
+        let base = [2, 2, 3, 4, 5][plan.sleep.rawValue + plan.energy.rawValue]
+        let count = max(1, base + [-1, 0, 2][plan.fullness.rawValue])
+        guard context.phase == .night else { return count }
+        return min(count, isEvening(context.hour) ? 2 : 1)
     }
 
-    /// Replacements from the same block, the same kind first.
+    static func bonusCount(_ plan: DayPlan, _ context: Context) -> Int {
+        let base = plan.gentle ? 2 : 4
+        let count = max(1, base + [-2, 0, 2][plan.fullness.rawValue])
+        return context.phase == .night ? min(count, 2) : count
+    }
+
+    /// Whether a rite can still be planned: its block is not over and the hour suits it.
+    static func isOpen(_ rite: Rite, _ context: Context) -> Bool {
+        guard fits(rite, hour: context.hour) else { return false }
+        switch rite.slot {
+        case .morning: return context.phase == .morning
+        case .day: return context.phase != .night || isEvening(context.hour)
+        case .night: return true
+        case .weather: return false
+        }
+    }
+
+    /// A plan for the answers in `answers`; its own rite lists are ignored.
+    static func suggest(_ answers: DayPlan, context: Context) -> Suggestion {
+        let positive = RiteCatalog.rites.filter { !$0.negative }
+        // What is already done belongs to the day, and so do the basics that are still possible.
+        var chosen = Set(positive.filter {
+            context.completed.contains($0.id) || (context.essentials.contains($0.id) && isOpen($0, context))
+        }.map(\.id))
+        var priorities = positive.filter { chosen.contains($0.id) && !context.essentials.contains($0.id) }
+        var pool = positive.filter { !chosen.contains($0.id) && !context.essentials.contains($0.id) && isOpen($0, context) }
+
+        func pick(from open: [Rite], beside picked: [Rite]) -> Rite? {
+            highestFirst(open.filter { !clashes($0, with: chosen, answers) }) { rite in
+                // Each further rite of one kind or block is worth less, so a short list stays varied.
+                let sameKind = picked.filter { $0.category == rite.category }.count
+                let sameBlock = picked.filter { $0.slot == rite.slot }.count
+                return score(rite, answers, context) - Double(sameKind * 24 + sameBlock * 2)
+            }.first
+        }
+
+        let wanted = max(priorityCount(answers, context), min(priorities.count + 1, 3))
+        // Kinds asked for by name go first.
+        for category in answers.include where priorities.count < wanted && !priorities.contains(where: { $0.category == category }) {
+            guard let rite = pick(from: pool.filter { $0.category == category }, beside: priorities) else { continue }
+            priorities.append(rite); chosen.insert(rite.id); pool.removeAll { $0.id == rite.id }
+        }
+        while priorities.count < wanted, let rite = pick(from: pool, beside: priorities) {
+            priorities.append(rite); chosen.insert(rite.id); pool.removeAll { $0.id == rite.id }
+        }
+
+        var bonus: [Rite] = []
+        while bonus.count < bonusCount(answers, context), let rite = pick(from: pool, beside: bonus) {
+            bonus.append(rite); pool.removeAll { $0.id == rite.id }
+        }
+        let extra = Set(bonus.map(\.id))
+        return Suggestion(rites: positive.map(\.id).filter(chosen.contains), bonus: positive.map(\.id).filter(extra.contains))
+    }
+
+    /// Other priorities that would fit now, the same kind first.
     static func alternatives(to rite: Rite, plan: DayPlan, context: Context) -> [Rite] {
-        let others = Set(plan.riteIds).union(context.completed).subtracting([rite.id])
-        let ranked = highestFirst(candidates(rite.slot, plan, context)) { score($0, plan, context) }
-            .filter { $0.id != rite.id && !others.contains($0.id) && !clashes($0, with: others, plan) }
+        let others = Set(plan.riteIds).union(context.completed).union(context.essentials).subtracting([rite.id])
+        let open = RiteCatalog.rites.filter {
+            $0.id != rite.id && $0.slot == rite.slot && !others.contains($0.id)
+                && fits($0, hour: context.hour) && !clashes($0, with: others, plan)
+        }
+        let ranked = highestFirst(open) { score($0, plan, context) }
         return ranked.filter { $0.category == rite.category } + ranked.filter { $0.category != rite.category }
-    }
-
-    /// A few more things that would fit, one of each kind.
-    static func ideas(_ slot: RiteSlot, plan: DayPlan, context: Context, limit: Int = 3) -> [Rite] {
-        let taken = Set(plan.riteIds).union(context.completed)
-        var kinds = Set<RiteCategory>()
-        return highestFirst(candidates(slot, plan, context)) { score($0, plan, context) }
-            .filter { !taken.contains($0.id) && !clashes($0, with: taken, plan) && kinds.insert($0.category).inserted }
-            .prefix(limit).map { $0 }
     }
 
     static func isLateForCaffeine(_ hour: Int) -> Bool { hour >= 14 || hour < DateKeys.dayStartHour }
@@ -158,10 +172,6 @@ enum PlanMaker {
         return !((hour >= 20 || hour < DateKeys.dayStartHour) && rite.guide.effort == .hard)
     }
 
-    private static func candidates(_ slot: RiteSlot, _ plan: DayPlan, _ context: Context) -> [Rite] {
-        RiteCatalog.rites(slot: slot).filter { fits($0, hour: context.hour) }
-    }
-
     /// One workout and one sit is plenty, unless the day is meant for sports.
     private static func clashes(_ rite: Rite, with chosen: Set<String>, _ plan: DayPlan) -> Bool {
         guard let kind = rite.guide.kind else { return false }
@@ -175,7 +185,7 @@ enum PlanMaker {
         var total: Double = Stat.allCases.map(good).reduce(0, +) / 4
         total += good(plan.aim) * 1.5
         total += Double(min(context.recent[rite.id] ?? 0, 14)) * 0.8
-        if rite.guide.essential { total += 10 }
+        if rite.slot == .day { total += 4 }
         if rite.guide.special && !context.known.contains(rite.id) { total -= 40 }
         if plan.include.contains(rite.category) { total += 12 }
         switch rite.guide.effort {
@@ -207,10 +217,10 @@ enum DayGuide {
         case complete
     }
 
-    static func step(log: DailyLog, phase: DayPhase, hour: Int) -> Step? {
+    static func step(log: DailyLog, phase: DayPhase, hour: Int, essentials: Set<String> = Set(RiteCatalog.defaultEssentials)) -> Step? {
         guard let plan = log.activePlan else { return nil }
-        if let rite = queue(log: log, phase: phase, hour: hour).first {
-            return .next(rite, reason: reason(rite, log: log, hour: hour))
+        if let rite = queue(log: log, phase: phase, hour: hour, essentials: essentials).first {
+            return .next(rite, reason: essentials.contains(rite.id) ? "One of your daily basics. \(rite.detail)" : reason(rite, log: log, hour: hour))
         }
         let done = Set(log.completedHabitIds)
         let open = plan.rites.filter { !done.contains($0.id) }
@@ -220,8 +230,8 @@ enum DayGuide {
         return phase == .night ? .closed(waiting.count) : .waiting(.night)
     }
 
-    /// Open planned rites that make sense now, best first.
-    static func queue(log: DailyLog, phase: DayPhase, hour: Int) -> [Rite] {
+    /// Open planned rites that make sense now: basics first, then priorities.
+    static func queue(log: DailyLog, phase: DayPhase, hour: Int, essentials: Set<String> = Set(RiteCatalog.defaultEssentials)) -> [Rite] {
         guard let plan = log.activePlan else { return [] }
         let done = Set(log.completedHabitIds), aside = Set(plan.setAsideIds)
         let slots: [RiteSlot] = switch phase {
@@ -232,8 +242,17 @@ enum DayGuide {
         let weakest = weakestStat(log)
         return slots.flatMap { slot -> [Rite] in
             let open = plan.rites.filter { $0.slot == slot && !done.contains($0.id) && !aside.contains($0.id) && (phase != .night || PlanMaker.fits($0, hour: hour)) }
-            return highestFirst(open) { Double(rank($0, weakest: weakest, hour: hour)) }
+            return highestFirst(open) { rite in
+                let value = rank(rite, weakest: weakest, hour: hour)
+                return Double(value > -100 && essentials.contains(rite.id) ? value + 100 : value)
+            }
         }
+    }
+
+    /// Something for spare time once the plan is done.
+    static func bonus(log: DailyLog, hour: Int) -> Rite? {
+        let done = Set(log.completedHabitIds)
+        return log.activePlan?.bonusRites.first { !done.contains($0.id) && PlanMaker.fits($0, hour: hour) }
     }
 
     static func weakestStat(_ log: DailyLog) -> Stat {
@@ -247,6 +266,7 @@ enum DayGuide {
         if rite.guide.closesDay { return -1000 }
         if rite.id == RiteCatalog.coffeeID && PlanMaker.isLateForCaffeine(hour) { return -500 }
         if !PlanMaker.fits(rite, hour: hour) { return -300 }
+        if rite.guide.allDay { return -200 }
         let effect = rite.effects[weakest]
         return weakest.inverted ? -effect : effect
     }

@@ -52,7 +52,7 @@ struct MenuBarStatusView: View {
 
     private func nextRites(_ log: DailyLog) -> [Rite] {
         if log.activePlan != nil {
-            return Array(DayGuide.queue(log: log, phase: store.autoPhase, hour: Calendar.current.component(.hour, from: store.now)).prefix(6))
+            return Array(DayGuide.queue(log: log, phase: store.autoPhase, hour: Calendar.current.component(.hour, from: store.now), essentials: store.essentials).prefix(6))
         }
         let slot: RiteSlot
         switch store.autoPhase {

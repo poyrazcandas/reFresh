@@ -77,6 +77,12 @@ enum MoreRites {
 
     private static let day: [Entry] = [
         Entry(
+            rite: Rite(id: "rite.shower", title: "Take a shower", detail: "Morning or evening, both count.", slot: .day, category: .care, icon: "shower.fill", effects: StatDelta(fog: -8, energy: 6, body: 8, calm: 6)),
+            guide: RiteGuide(
+                why: "Few things reset you as quickly. You feel better afterwards even when you did not feel like it before.",
+                steps: ["Lay out a towel and clean clothes.", "Wash properly, hair included if it needs it.", "Dry off and put on something fresh."],
+                easy: "Wash your face, underarms and feet.")),
+        Entry(
             rite: Rite(id: "rite.cycling", title: "Cycling", detail: "Wind, legs, distance.", slot: .day, category: .movement, icon: "figure.outdoor.cycle", effects: StatDelta(fog: -8, energy: 12, body: 16, calm: 6)),
             guide: RiteGuide(
                 why: "It is easy on the joints, and it can replace a trip you had to make anyway.",

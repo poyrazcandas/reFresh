@@ -93,6 +93,10 @@ struct AppShellView: View {
                 .padding(12)
             }
             arrow("chevron.right", "Next day") { store.shiftDate(1) }
+            if isToday && !resting {
+                pill(store.showsAllRites ? "Guided day" : "All rites", active: false) { store.showsAllRites.toggle() }
+                    .help(store.showsAllRites ? "One step at a time (⌘L)" : "Show every rite at once (⌘L)")
+            }
             pill(resting ? "Resting" : "Rest day", active: resting) { store.setRest(!resting) }
                 .help(resting ? "End the rest day" : "Mark this as a rest day. It will not break streaks.")
         }

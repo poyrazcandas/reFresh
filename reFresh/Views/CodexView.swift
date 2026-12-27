@@ -5,6 +5,7 @@ struct CodexView: View {
     @EnvironmentObject private var store: TrackerStore
     @State private var ranking: Stat?
     @State private var hovered: String?
+    @State private var opened: String?
 
     private let columnWidth: CGFloat = 78
 
@@ -12,7 +13,7 @@ struct CodexView: View {
         let kept = timesKept
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 0) {
-                Text(ranking.map { "Ranked by effect on \($0.name)" } ?? "Pick a stat to rank the rites by it")
+                Text(ranking.map { "Ranked by effect on \($0.name)" } ?? "Click a rite to read about it, or a stat to rank by it")
                     .font(.system(size: 13))
                     .foregroundStyle(AppTheme.mutedText)
                 Spacer()
@@ -87,6 +88,9 @@ struct CodexView: View {
                 Text(rite.title).font(.system(size: 13, weight: .medium))
                 Text(rite.detail).font(.system(size: 12)).foregroundStyle(AppTheme.mutedText).lineLimit(1)
             }
+            .popover(isPresented: Binding(get: { opened == rite.id }, set: { if !$0 { opened = nil } }), arrowEdge: .trailing) {
+                RiteDetailPopover(rite: rite, dateKey: store.todayKey) { store.toggleHabit($0.id, dateKey: store.todayKey) }
+            }
             Spacer(minLength: 8)
             ForEach(Stat.allCases) { stat in
                 ZStack { effect(rite.effects[stat], stat) }.frame(width: columnWidth)
@@ -100,7 +104,11 @@ struct CodexView: View {
         .frame(height: 42)
         .background(hovered == rite.id ? AppTheme.surface : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         .onHover { hovered = $0 ? rite.id : (hovered == rite.id ? nil : hovered) }
+        .contentShape(Rectangle())
+        .onTapGesture { opened = rite.id }
         .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { opened = rite.id }
         .accessibilityLabel(rite.title)
         .accessibilityValue(rite.effects.nonZero.map { "\($0.stat.name) \($0.value)" }.joined(separator: ", ") + ", kept \(kept) days")
     }

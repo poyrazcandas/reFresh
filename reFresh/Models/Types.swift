@@ -45,11 +45,12 @@ struct DailyLog: Identifiable, Codable, Hashable {
     var fullTime: Bool?
     var rest: Bool
     var nextDayPlan: String
+    var plan: DayPlan?
 
     var id: String { date }
 
     enum CodingKeys: String, CodingKey {
-        case date, completedHabitIds, highlight, rating, fullTime, rest, nextDayPlan
+        case date, completedHabitIds, highlight, rating, fullTime, rest, nextDayPlan, plan
     }
 
     init(
@@ -59,7 +60,8 @@ struct DailyLog: Identifiable, Codable, Hashable {
         rating: Int? = nil,
         fullTime: Bool? = true,
         rest: Bool = false,
-        nextDayPlan: String = ""
+        nextDayPlan: String = "",
+        plan: DayPlan? = nil
     ) {
         self.date = date
         self.completedHabitIds = completedHabitIds
@@ -68,6 +70,7 @@ struct DailyLog: Identifiable, Codable, Hashable {
         self.fullTime = fullTime
         self.rest = rest
         self.nextDayPlan = nextDayPlan
+        self.plan = plan
     }
 
     init(from decoder: Decoder) throws {
@@ -83,6 +86,8 @@ struct DailyLog: Identifiable, Codable, Hashable {
         fullTime = try c.decodeIfPresent(Bool.self, forKey: .fullTime)
         rest = try c.decodeIfPresent(Bool.self, forKey: .rest) ?? false
         nextDayPlan = try c.decodeIfPresent(String.self, forKey: .nextDayPlan) ?? ""
+        // A plan this build cannot read must not make the whole tracker unreadable.
+        plan = try? c.decodeIfPresent(DayPlan.self, forKey: .plan)
     }
 
     static let `default` = DailyLog(date: "", completedHabitIds: [], highlight: "", rating: nil, fullTime: true)

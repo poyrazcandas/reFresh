@@ -56,7 +56,7 @@ struct FigureView: View {
                         .frame(width: calloutWidth, alignment: .leading)
                         .position(
                             x: anchor.left ? calloutWidth / 2 : geo.size.width - calloutWidth / 2,
-                            y: max(36, anchor.point.applying(transform).y)
+                            y: labelY(anchor, transform)
                         )
                 }
                 readiness
@@ -66,21 +66,31 @@ struct FigureView: View {
         }
     }
 
+    /// Labels sit level with their anchor, pushed down just enough not to touch in a small window.
+    private func labelY(_ anchor: Anchor, _ transform: CGAffineTransform) -> CGFloat {
+        var y: CGFloat = -.infinity
+        for other in Self.anchors where other.left == anchor.left {
+            y = max(36, y + 78, other.point.applying(transform).y)
+            if other.stat == anchor.stat { break }
+        }
+        return y
+    }
+
     private func leaders(_ transform: CGAffineTransform, width: CGFloat) -> some View {
         Canvas { context, _ in
             for anchor in Self.anchors {
                 let end = anchor.point.applying(transform)
                 let active = deltas[anchor.stat] != nil
-                let y = max(36, end.y)
+                let y = labelY(anchor, transform)
                 let start = CGPoint(x: anchor.left ? calloutWidth + 4 : width - calloutWidth - 10, y: y)
                 var line = Path()
                 line.move(to: start)
-                line.addLine(to: CGPoint(x: end.x, y: y))
+                line.addLine(to: end)
                 let color = AppTheme.stat(anchor.stat)
                 context.stroke(line, with: .linearGradient(
                     Gradient(colors: [color.opacity(active ? 0.5 : 0.10), color.opacity(active ? 0.95 : 0.45)]),
                     startPoint: start, endPoint: end), lineWidth: 1)
-                context.fill(Path(ellipseIn: CGRect(x: end.x - 2.5, y: y - 2.5, width: 5, height: 5)), with: .color(color.opacity(active ? 1 : 0.8)))
+                context.fill(Path(ellipseIn: CGRect(x: end.x - 2.5, y: end.y - 2.5, width: 5, height: 5)), with: .color(color.opacity(active ? 1 : 0.8)))
             }
         }
         .allowsHitTesting(false)

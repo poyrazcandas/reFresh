@@ -1,6 +1,6 @@
 import Foundation
 
-enum Stat: String, CaseIterable, Identifiable, Hashable {
+enum Stat: String, Codable, CaseIterable, Identifiable, Hashable {
     case fog, energy, focus, body, calm, social, discipline
 
     var id: String { rawValue }
@@ -53,6 +53,9 @@ struct PlayerStatsSnapshot: Equatable {
     var readiness: Int
     var values: [Stat: Int]
     var countedRites: Int
+    /// How many rites make this day full.
+    var targetRites: Int
+    var planned: Bool
     var completedCount: Int
 
     subscript(_ stat: Stat) -> Int { values[stat] ?? 0 }
@@ -98,12 +101,15 @@ enum PlayerStats {
     static func compute(log: DailyLog) -> PlayerStatsSnapshot {
         let completed = Set(log.completedHabitIds)
         let done = RiteCatalog.rites.filter { completed.contains($0.id) }
-        let counted = DailyProgress.countedRites(completedIds: completed)
+        let counted = DailyProgress.countedRites(log)
+        let target = DailyProgress.target(log)
+        let planned = log.activePlan != nil
         let kept = done.filter { !$0.negative }.count
 
         if log.rest {
             return PlayerStatsSnapshot(
-                rest: true, readiness: 100, values: resting, countedRites: counted, completedCount: kept
+                rest: true, readiness: 100, values: resting, countedRites: counted,
+                targetRites: target, planned: planned, completedCount: kept
             )
         }
 
@@ -121,9 +127,11 @@ enum PlayerStats {
 
         return PlayerStatsSnapshot(
             rest: false,
-            readiness: DailyProgress.readiness(completedIds: completed),
+            readiness: DailyProgress.readiness(log),
             values: values,
             countedRites: counted,
+            targetRites: target,
+            planned: planned,
             completedCount: kept
         )
     }

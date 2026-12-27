@@ -15,6 +15,9 @@ final class TrackerStore: ObservableObject {
     @Published var todoNavigateDateKey: String?
     @Published var now: Date = Date()
     @Published var phaseOverride: DayPhase?
+    /// Off shows the guided day, on shows every rite.
+    @Published var showsAllRites = false
+    @Published private(set) var session: RiteSession?
 
     /// The main window's undo manager, so checks, ratings and rest days answer to ⌘Z.
     weak var undoManager: UndoManager?
@@ -23,6 +26,7 @@ final class TrackerStore: ObservableObject {
     private var highlightWorkItem: DispatchWorkItem?
     private var rolloverTimer: Timer?
     private var clockTimer: Timer?
+    private var sessionTimer: Timer?
     private let fileURL: URL
     private let tempURL: URL
     private let backupURL: URL
@@ -98,6 +102,7 @@ final class TrackerStore: ObservableObject {
 
     func toggleHabit(_ habitId: String, dateKey: String? = nil) {
         let key = dateKey ?? selectedDateKey
+        if session?.riteId == habitId, session?.dateKey == key { endSession() }
         mutateLog(dateKey: key, immediate: true) { log in
             if log.completedHabitIds.contains(habitId) {
                 log.completedHabitIds.removeAll { $0 == habitId }
@@ -128,10 +133,69 @@ final class TrackerStore: ObservableObject {
     func setRest(_ rest: Bool, dateKey: String? = nil) {
         let key = dateKey ?? selectedDateKey
         let previous = log(for: key).rest
+        if rest, session?.dateKey == key { endSession() }
         mutateLog(dateKey: key, immediate: true) { log in
             log.rest = rest
         }
         registerUndo("Rest Day", on: key) { $0.setRest(previous, dateKey: key) }
+    }
+
+    /// Pass nil to go back to an unplanned day.
+    func setPlan(_ plan: DayPlan?, dateKey: String? = nil) {
+        let key = dateKey ?? selectedDateKey
+        let previous = log(for: key).plan
+        guard plan != previous else { return }
+        mutateLog(dateKey: key, immediate: true) { $0.plan = plan }
+        registerUndo("Plan Change", on: key) { $0.setPlan(previous, dateKey: key) }
+    }
+
+    func planContext(for dateKey: String) -> PlanMaker.Context {
+        var recent: [String: Int] = [:]
+        for offset in 1...14 {
+            for id in Set(data.logs[DateKeys.addDays(dateKey, -offset)]?.completedHabitIds ?? []) { recent[id, default: 0] += 1 }
+        }
+        return PlanMaker.Context(
+            phase: autoPhase,
+            hour: Calendar.current.component(.hour, from: now),
+            completed: Set(log(for: dateKey).completedHabitIds),
+            recent: recent
+        )
+    }
+
+    // MARK: Guided sessions
+
+    func startSession(_ rite: Rite, easy: Bool) {
+        let minutes = easy ? rite.guide.easyMinutes : rite.guide.minutes
+        session = RiteSession(riteId: rite.id, dateKey: todayKey, easy: easy, duration: Double(minutes) * 60, runningSince: Date())
+        scheduleSessionEnd()
+        // The timer lives on today's page, wherever it was started.
+        openDay(todayKey)
+    }
+
+    func toggleSessionPause() {
+        guard var current = session else { return }
+        if current.isPaused {
+            current.runningSince = Date()
+        } else {
+            current.banked = current.elapsed(at: Date())
+            current.runningSince = nil
+        }
+        session = current
+        scheduleSessionEnd()
+    }
+
+    func endSession() {
+        sessionTimer?.invalidate()
+        session = nil
+    }
+
+    /// Only a sound: the user decides whether it counted.
+    private func scheduleSessionEnd() {
+        sessionTimer?.invalidate()
+        guard let session, !session.isPaused, session.remaining(at: Date()) > 0 else { return }
+        sessionTimer = Timer.scheduledTimer(withTimeInterval: session.remaining(at: Date()), repeats: false) { _ in
+            NSSound(named: "Glass")?.play()
+        }
     }
 
     func setNextDayPlan(_ text: String, dateKey: String? = nil) {

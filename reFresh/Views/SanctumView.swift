@@ -5,6 +5,9 @@ struct SanctumView: View {
     @State private var hovered: String?
     @State private var landed: Landed?
     @State private var surge: Surge?
+    /// Set while a plan is being made or edited.
+    @State private var draft: PlanDraft?
+    @State private var focused: String?
 
     private struct Landed: Equatable {
         var id = UUID()
@@ -13,6 +16,13 @@ struct SanctumView: View {
     }
 
     private var log: DailyLog { store.displayLog(for: store.selectedDateKey) }
+    private var isToday: Bool { store.selectedDateKey == store.todayKey }
+    /// Only today is guided. Past days, rest days and "All rites" keep the full lists.
+    private var guided: Bool { isToday && !store.showsAllRites && !log.rest }
+    private var context: PlanMaker.Context { store.planContext(for: store.selectedDateKey) }
+    private var draftBinding: Binding<PlanDraft> {
+        Binding(get: { draft ?? PlanDraft(log: log, context: context) }, set: { draft = $0 })
+    }
 
     var body: some View {
         let log = log
@@ -20,15 +30,22 @@ struct SanctumView: View {
         let stats = PlayerStats.compute(log: log)
 
         HStack(alignment: .top, spacing: 16) {
-            leftColumn(completed)
-                .frame(width: 300)
-            VStack(spacing: 14) {
-                FigureView(stats: stats, deltas: deltas(log), surge: surge, caption: caption(stats))
-                CloseTheDayBar(log: log)
+            if guided {
+                if let plan = log.activePlan, draft == nil {
+                    guidedDay(log, plan, stats)
+                } else {
+                    planner(log, completed, stats)
+                }
+            } else {
+                leftColumn(completed)
+                    .frame(width: 300)
+                center {
+                    figure(stats, deltas(log), caption(stats))
+                    if isToday && store.session != nil { SessionCard(onFinish: finishSession) } else { CloseTheDayBar(log: log) }
+                }
+                rightColumn(completed)
+                    .frame(width: 300)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            rightColumn(completed)
-                .frame(width: 300)
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 16)
@@ -52,7 +69,114 @@ struct SanctumView: View {
         .onChange(of: store.selectedDateKey) { _, _ in
             landed = nil
             surge = nil
+            draft = nil
+            focused = nil
         }
+        .onChange(of: store.showsAllRites) { _, _ in
+            hovered = nil
+            draft = nil
+        }
+        // Undoing or changing the plan elsewhere closes a draft made from the old one.
+        .onChange(of: log.plan) { _, _ in draft = nil }
+    }
+
+    // MARK: Guided day
+
+    private func center<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        VStack(spacing: 14, content: content)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func figure(_ stats: PlayerStatsSnapshot, _ deltas: [Stat: Int], _ caption: String) -> some View {
+        FigureView(stats: stats, deltas: deltas, surge: surge, caption: caption)
+    }
+
+    @ViewBuilder
+    private func guidedDay(_ log: DailyLog, _ plan: DayPlan, _ stats: PlayerStatsSnapshot) -> some View {
+        let step = DayGuide.step(log: log, phase: store.activePhase, hour: context.hour) ?? .complete
+        let current = currentRite(step)
+        PlanPanel(log: log, plan: plan, current: current?.id, focused: $focused, hovered: $hovered, onToggle: toggle) {
+            hovered = nil
+            draft = PlanDraft(log: log, context: context)
+        }
+        .frame(width: 300)
+        center {
+            figure(stats, deltas(log), caption(stats))
+            NowCard(log: log, step: step, hovered: $hovered, onToggle: toggle, onFinishSession: finishSession) {
+                draft = PlanDraft(log: log, context: context)
+            }
+        }
+        VStack(spacing: 14) {
+            ScrollView {
+                if let rite = focused.flatMap(RiteCatalog.rite) ?? current {
+                    VStack(alignment: .leading, spacing: 12) {
+                        if focused != nil, let current, current.id != focused {
+                            GuideButton(title: "Back to \(current.title)", symbol: "chevron.left", role: .quiet) { focused = nil }
+                        }
+                        RiteDetailView(rite: rite, log: log, isToday: true, onToggle: toggle)
+                    }
+                    .padding(6)
+                } else {
+                    Text("Pick a rite from the plan to read about it.")
+                        .font(.system(size: 13))
+                        .foregroundStyle(AppTheme.mutedText)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(6)
+                }
+            }
+            .scrollIndicators(.never)
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(maxHeight: .infinity, alignment: .top)
+            .glassPanel(padding: 10)
+            CloseTheDayBar(log: log, stacked: true)
+        }
+        .frame(width: 300)
+    }
+
+    /// The running session wins over the suggestion.
+    private func currentRite(_ step: DayGuide.Step) -> Rite? {
+        if let session = store.session { return RiteCatalog.rite(id: session.riteId) }
+        if case let .next(rite, _) = step { return rite }
+        // Between blocks, preview what comes next.
+        guard case .waiting = step, let plan = log.activePlan else { return nil }
+        return plan.rites.first { !log.completedHabitIds.contains($0.id) && !plan.setAsideIds.contains($0.id) }
+    }
+
+    @ViewBuilder
+    private func planner(_ log: DailyLog, _ completed: Set<String>, _ stats: PlayerStatsSnapshot) -> some View {
+        let current = draftBinding.wrappedValue
+        PlannerQuestions(draft: draftBinding, context: context).frame(width: 300)
+        center {
+            figure(stats, hovered == nil ? projection(current.plan, log, stats) : deltas(log),
+                   hovered.flatMap(RiteCatalog.rite)?.detail ?? "What keeping this plan would change today")
+            if store.session != nil { SessionCard(onFinish: finishSession) }
+            PlannerSummary(draft: current, completed: completed) {
+                hovered = nil
+                focused = nil
+                store.setPlan(current.plan)
+                draft = nil
+            } onCancel: {
+                if current.isEdit { draft = nil } else { store.showsAllRites = true }
+            }
+        }
+        PlannerPreview(draft: draftBinding, completed: completed, hovered: $hovered).frame(width: 300)
+    }
+
+    private func projection(_ plan: DayPlan, _ log: DailyLog, _ stats: PlayerStatsSnapshot) -> [Stat: Int] {
+        var next = log
+        next.completedHabitIds = Array(Set(log.completedHabitIds).union(plan.riteIds))
+        let after = PlayerStats.compute(log: next)
+        return Dictionary(uniqueKeysWithValues: Stat.allCases.compactMap { stat in
+            after[stat] == stats[stat] ? nil : (stat, after[stat] - stats[stat])
+        })
+    }
+
+    private func finishSession() {
+        guard let session = store.session, let rite = RiteCatalog.rite(id: session.riteId) else { return }
+        store.endSession()
+        // Already ticked in a list, or begun before 05:00: record it without the show.
+        if store.log(for: session.dateKey).completedHabitIds.contains(rite.id) { return }
+        if session.dateKey == store.selectedDateKey { toggle(rite) } else { store.toggleHabit(rite.id, dateKey: session.dateKey) }
     }
 
     // MARK: Columns
@@ -111,15 +235,16 @@ struct SanctumView: View {
 
     private func deltas(_ log: DailyLog) -> [Stat: Int] {
         if let landed { return landed.deltas }
-        guard let hovered else { return [:] }
-        return PlayerStats.preview(toggling: hovered, in: log)
+        // A running session keeps the part of the body it works on lit.
+        guard let id = hovered ?? (isToday ? store.session?.riteId : nil) else { return [:] }
+        return PlayerStats.preview(toggling: id, in: log)
     }
 
     private func caption(_ stats: PlayerStatsSnapshot) -> String {
         if let landed { return landed.message }
         if let hovered, let rite = RiteCatalog.rite(id: hovered) { return rite.detail }
         if stats.rest { return stats.readinessHint }
-        return "\(stats.readinessHint), \(stats.countedRites) of \(DailyProgress.fullDayTarget) rites"
+        return "\(stats.readinessHint), \(stats.countedRites) of \(stats.targetRites) \(stats.planned ? "planned " : "")rites"
     }
 
     private func toggle(_ rite: Rite) {
@@ -132,14 +257,13 @@ struct SanctumView: View {
         let message = rite.negative
             ? (completing ? "\(rite.title). The fog thickens." : "\(rite.title) cleared")
             : (completing ? "\(rite.title), kept" : "\(rite.title), undone")
+        if focused == rite.id { focused = nil }
         landed = Landed(message: message, deltas: change)
         guard completing, !before.rest else { surge = nil; return }
-        let completed = Set(before.completedHabitIds)
-        let finishesDay = DailyProgress.readiness(completedIds: completed) < 100
-            && DailyProgress.readiness(completedIds: completed.union([rite.id])) == 100
+        let finishesDay = !DailyProgress.isFullDay(before) && DailyProgress.isFullDay(log)
         if finishesDay {
             // The one rite that completes the day lights the whole body.
-            landed?.message = "Full day. All \(DailyProgress.fullDayTarget) rites kept."
+            landed?.message = "Full day. All \(DailyProgress.target(log)) \(log.activePlan == nil ? "" : "planned ")rites kept."
         }
         surge = Surge(
             start: Date(),
@@ -149,7 +273,7 @@ struct SanctumView: View {
     }
 }
 
-private struct PhaseSwitcher: View {
+struct PhaseSwitcher: View {
     @EnvironmentObject private var store: TrackerStore
 
     var body: some View {
@@ -181,9 +305,11 @@ private struct PhaseSwitcher: View {
 private struct CloseTheDayBar: View {
     @EnvironmentObject private var store: TrackerStore
     var log: DailyLog
+    var stacked = false
 
     var body: some View {
-        HStack(alignment: .center, spacing: 20) {
+        let layout = stacked ? AnyLayout(VStackLayout(spacing: 14)) : AnyLayout(HStackLayout(spacing: 20))
+        layout {
             VStack(spacing: 8) {
                 field("Best moment today", text: Binding(get: { log.highlight }, set: { store.setHighlight($0) }))
                 Rectangle().fill(AppTheme.hairline).frame(height: 1)
@@ -212,7 +338,7 @@ private struct CloseTheDayBar: View {
                     }
                 }
             }
-            .frame(width: 210)
+            .frame(width: stacked ? nil : 210)
         }
         .glassPanel()
     }

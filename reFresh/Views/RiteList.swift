@@ -6,6 +6,7 @@ struct RiteGroup: View {
     var completed: Set<String>
     @Binding var hovered: String?
     var onToggle: (Rite) -> Void
+    @EnvironmentObject private var store: TrackerStore
 
     var body: some View {
         let rites = RiteCatalog.rites(slot: slot)
@@ -30,6 +31,12 @@ struct RiteGroup: View {
             Text(marks == 0 ? "Clear" : "\(marks) marked")
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(marks == 0 ? AppTheme.mutedText : AppTheme.magenta)
+        } else if let plan = store.log(for: store.selectedDateKey).activePlan {
+            let planned = plan.rites.filter { $0.slot == slot }
+            let done = planned.filter { completed.contains($0.id) }.count
+            Text(planned.isEmpty ? "None planned" : "\(done) of \(planned.count) planned")
+                .font(.system(size: 12, weight: .medium).monospacedDigit())
+                .foregroundStyle(!planned.isEmpty && done == planned.count ? AppTheme.cyan : AppTheme.mutedText)
         } else {
             let progress = DailyProgress.progress(slot, completedIds: completed)
             HStack(spacing: 4) {
@@ -48,10 +55,25 @@ private struct RiteRow: View {
     var checked: Bool
     @Binding var hovered: String?
     var action: () -> Void
+    @EnvironmentObject private var store: TrackerStore
+    @State private var showsDetail = false
 
     private var accent: Color { rite.negative ? AppTheme.magenta : AppTheme.cyan }
+    private var inPlan: Bool { store.log(for: store.selectedDateKey).activePlan?.riteIds.contains(rite.id) == true }
 
+    // Two buttons side by side, so asking about a rite can never tick it.
     var body: some View {
+        HStack(spacing: 0) {
+            toggle
+            info
+        }
+        .background(hovered == rite.id ? AppTheme.raised : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .onHover { inside in
+            if inside { hovered = rite.id } else if hovered == rite.id { hovered = nil }
+        }
+    }
+
+    private var toggle: some View {
         Button(action: action) {
             HStack(spacing: 9) {
                 ZStack {
@@ -66,7 +88,11 @@ private struct RiteRow: View {
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(checked ? AppTheme.mutedText : AppTheme.text)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.85)
                 Spacer(minLength: 4)
+                if inPlan {
+                    Circle().fill(AppTheme.cyan).frame(width: 5, height: 5).help("In the plan for this day")
+                }
                 if let top = rite.effects.strongest {
                     Text("\(top.value.signed) \(top.stat.shortName)")
                         .font(.system(size: 11).monospacedDigit())
@@ -75,20 +101,33 @@ private struct RiteRow: View {
                         .fixedSize()
                 }
             }
-            .padding(.horizontal, 8)
+            .padding(.leading, 8)
             .frame(height: 32)
             .contentShape(Rectangle())
-            .background(hovered == rite.id ? AppTheme.raised : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
         .buttonStyle(.plain)
         .animation(.easeOut(duration: 0.15), value: checked)
-        .onHover { inside in
-            if inside { hovered = rite.id } else if hovered == rite.id { hovered = nil }
-        }
         .accessibilityLabel(rite.title)
         .accessibilityValue(checked ? "Checked" : "Not checked")
         .accessibilityHint(rite.effects.nonZero.map { "\($0.stat.name) \($0.value)" }.joined(separator: ", "))
         .accessibilityAddTraits(.isToggle)
+    }
+
+    private var info: some View {
+        Button { showsDetail = true } label: {
+            Image(systemName: "info.circle")
+                .font(.system(size: 11))
+                .foregroundStyle(AppTheme.mutedText)
+                .frame(width: 26, height: 32)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .opacity(hovered == rite.id || showsDetail ? 1 : 0.35)
+        .help("Why and how")
+        .accessibilityLabel("About \(rite.title)")
+        .popover(isPresented: $showsDetail, arrowEdge: .trailing) {
+            RiteDetailPopover(rite: rite, dateKey: store.selectedDateKey) { _ in showsDetail = false; action() }
+        }
     }
 }
 

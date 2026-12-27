@@ -20,7 +20,7 @@ struct MenuBarStatusView: View {
                 Divider()
                 let next = nextRites(log)
                 if next.isEmpty {
-                    Text("Every \(store.autoPhase.title.lowercased()) rite is kept.").foregroundStyle(.secondary)
+                    Text(log.activePlan == nil ? "Every \(store.autoPhase.title.lowercased()) rite is kept." : "Nothing left in the plan for now.").foregroundStyle(.secondary)
                 } else {
                     VStack(alignment: .leading, spacing: 8) {
                         ForEach(next) { rite in
@@ -51,6 +51,9 @@ struct MenuBarStatusView: View {
     }
 
     private func nextRites(_ log: DailyLog) -> [Rite] {
+        if log.activePlan != nil {
+            return Array(DayGuide.queue(log: log, phase: store.autoPhase, hour: Calendar.current.component(.hour, from: store.now)).prefix(6))
+        }
         let slot: RiteSlot
         switch store.autoPhase {
         case .morning: slot = .morning

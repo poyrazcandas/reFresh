@@ -70,19 +70,20 @@ enum Insights {
     }
 
     private static func impacts(_ rated: [DailyLog]) -> [RiteImpact] {
-        RiteCatalog.rites.compactMap { rite in
-            // A rite that did not exist yet was not missed, so count from its first check.
-            guard let first = rated.filter({ $0.completedHabitIds.contains(rite.id) }).map(\.date).min() else { return nil }
-            var done: [Int] = [], missed: [Int] = []
-            for log in rated where log.date >= first {
-                guard let rating = log.rating else { continue }
-                if log.completedHabitIds.contains(rite.id) { done.append(rating) } else { missed.append(rating) }
-            }
-            guard done.count >= minimumSample, missed.count >= minimumSample,
-                  let a = average(done), let b = average(missed) else { return nil }
-            return RiteImpact(rite: rite, ratingWhenDone: a, ratingWhenMissed: b, daysDone: done.count, daysMissed: missed.count)
+        RiteCatalog.rites.compactMap { impact($0, rated) }.sorted { $0.difference > $1.difference }
+    }
+
+    static func impact(_ rite: Rite, _ rated: [DailyLog]) -> RiteImpact? {
+        // A rite that did not exist yet was not missed, so count from its first check.
+        guard let first = rated.filter({ $0.completedHabitIds.contains(rite.id) }).map(\.date).min() else { return nil }
+        var done: [Int] = [], missed: [Int] = []
+        for log in rated where log.date >= first {
+            guard let rating = log.rating else { continue }
+            if log.completedHabitIds.contains(rite.id) { done.append(rating) } else { missed.append(rating) }
         }
-        .sorted { $0.difference > $1.difference }
+        guard done.count >= minimumSample, missed.count >= minimumSample,
+              let a = average(done), let b = average(missed) else { return nil }
+        return RiteImpact(rite: rite, ratingWhenDone: a, ratingWhenMissed: b, daysDone: done.count, daysMissed: missed.count)
     }
 
     private static func consistency(_ logs: [String: DailyLog], today: String) -> [RiteConsistency] {

@@ -1,6 +1,6 @@
 import Foundation
 
-/// What a full day asks for. Nobody runs, lifts, plays a sport and meditates twice in one
+/// What a full day asks for: the day's own plan, or without one a fixed 5 + 5 + 5. Nobody runs, lifts, plays a sport and meditates twice in one
 /// day, so readiness is measured against a realistic target instead of the whole catalog.
 enum DailyProgress {
     static let blocks: [RiteSlot] = [.morning, .day, .night]
@@ -39,14 +39,28 @@ enum DailyProgress {
         Int((Double(countedRites(completedIds: completedIds)) / Double(fullDayTarget) * 100).rounded())
     }
 
+    // MARK: Whole logs, scored by their plan when they have one
+
+    static func target(_ log: DailyLog) -> Int { log.activePlan?.rites.count ?? fullDayTarget }
+
+    static func countedRites(_ log: DailyLog) -> Int {
+        let completed = Set(log.completedHabitIds)
+        guard let plan = log.activePlan else { return countedRites(completedIds: completed) }
+        return plan.rites.filter { completed.contains($0.id) }.count
+    }
+
+    static func readiness(_ log: DailyLog) -> Int {
+        Int((Double(countedRites(log)) / Double(target(log)) * 100).rounded())
+    }
+
     static func isFullDay(_ log: DailyLog) -> Bool {
-        !log.rest && countedRites(completedIds: Set(log.completedHabitIds)) == fullDayTarget
+        !log.rest && countedRites(log) == target(log)
     }
 
     /// True when the day holds anything the user put there.
     static func hasEntry(_ log: DailyLog?) -> Bool {
         guard let log else { return false }
-        return log.rest || log.rating != nil || !log.completedHabitIds.isEmpty
+        return log.rest || log.rating != nil || log.plan != nil || !log.completedHabitIds.isEmpty
             || !log.highlight.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             || !log.nextDayPlan.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }

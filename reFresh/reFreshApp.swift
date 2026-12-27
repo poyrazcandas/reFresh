@@ -30,6 +30,12 @@ struct reFreshApp: App {
                 Button("Insights") { store.selectedTab = .insights }
                     .keyboardShortcut("3", modifiers: .command)
                 Divider()
+                Button(store.showsAllRites ? "Guided Day" : "All Rites") {
+                    store.openDay(store.todayKey)
+                    store.showsAllRites.toggle()
+                }
+                .keyboardShortcut("l", modifiers: .command)
+                Divider()
                 Button("Morning rites") { store.phaseOverride = .morning }
                     .keyboardShortcut("m", modifiers: [.command, .shift])
                 Button("Day rites") { store.phaseOverride = .day }

@@ -1,0 +1,159 @@
+import SwiftUI
+
+/// Why a rite matters, how to do it, the easy version, and how it has gone for you.
+struct RiteDetailView: View {
+    @EnvironmentObject private var store: TrackerStore
+    var rite: Rite
+    var log: DailyLog
+    /// Timers and plan changes only make sense for today.
+    var isToday: Bool
+    var onToggle: (Rite) -> Void
+    var onStart: () -> Void = {}
+
+    var body: some View {
+        let guide = rite.guide
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 12) {
+                RiteBadge(rite: rite, size: 36)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(rite.title).font(.display(15)).fixedSize(horizontal: false, vertical: true)
+                    if !rite.negative {
+                        Text(GuideFormat.minutes(guide.minutes)).font(.system(size: 12)).foregroundStyle(AppTheme.mutedText)
+                    }
+                }
+            }
+            Text(guide.why).font(.system(size: 13)).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
+            effects
+            section(rite.negative ? "How to recover" : "How to do it") {
+                ForEach(Array(guide.steps.enumerated()), id: \.offset) { index, step in
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Text("\(index + 1)")
+                            .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(AppTheme.cyan)
+                            .frame(width: 10, alignment: .trailing)
+                        Text(step.text).fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                        if step.minutes > 0 {
+                            Text("\(step.minutes) min").font(.system(size: 11).monospacedDigit()).foregroundStyle(AppTheme.mutedText).fixedSize()
+                        }
+                    }
+                }
+            }
+            section(rite.negative ? "If that is too much" : "On a bad day, \(GuideFormat.minutes(guide.easyMinutes))") {
+                Text(guide.easy).fixedSize(horizontal: false, vertical: true)
+            }
+            section("Your history") { history }
+            actions(guide)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text(title).font(.system(size: 12, weight: .medium)).foregroundStyle(AppTheme.mutedText)
+            content()
+        }
+        .font(.system(size: 13))
+    }
+
+    private var effects: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: 6, alignment: .leading)], alignment: .leading, spacing: 6) {
+            ForEach(rite.effects.nonZero, id: \.stat) { effect in
+                let tone = effect.stat.isGood(effect.value) ? AppTheme.cyan : AppTheme.magenta
+                Text("\(effect.value.signed) \(effect.stat.shortName)")
+                    .font(.system(size: 11, weight: .medium).monospacedDigit())
+                    .foregroundStyle(tone)
+                    .fixedSize()
+                    .padding(.horizontal, 8)
+                    .frame(height: 22)
+                    .background(tone.opacity(0.10), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var history: some View {
+        let days = (0..<14).reversed().map { DateKeys.addDays(store.todayKey, -$0) }
+        let total = store.logs.values.filter { $0.completedHabitIds.contains(rite.id) }.count
+        HStack(spacing: 4) {
+            ForEach(days, id: \.self) { key in
+                let kept = store.logs[key]?.completedHabitIds.contains(rite.id) == true
+                RoundedRectangle(cornerRadius: 3)
+                    .fill(kept ? (rite.negative ? AppTheme.magenta : AppTheme.cyan) : AppTheme.raised)
+                    .frame(height: 12)
+            }
+        }
+        .accessibilityHidden(true)
+        Text(summary(total, recent: days.filter { store.logs[$0]?.completedHabitIds.contains(rite.id) == true }.count))
+            .fixedSize(horizontal: false, vertical: true)
+        if let impact = Insights.impact(rite, store.logs.values.filter { $0.hasRating && !$0.rest }) {
+            Text(String(format: "You rated days with it %.1f on average, and days without it %.1f.", impact.ratingWhenDone, impact.ratingWhenMissed))
+                .foregroundStyle(AppTheme.mutedText)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func summary(_ total: Int, recent: Int) -> String {
+        if total == 0 { return rite.negative ? "Never marked." : "Not kept yet. Today could be the first." }
+        let verb = rite.negative ? "Marked" : "Kept"
+        return "\(verb) \(recent) of the last 14 days, \(total) day\(total == 1 ? "" : "s") in total."
+    }
+
+    @ViewBuilder
+    private func actions(_ guide: RiteGuide) -> some View {
+        let done = log.completedHabitIds.contains(rite.id)
+        VStack(alignment: .leading, spacing: 8) {
+            if isToday && guide.timed && !done && store.session == nil {
+                HStack(spacing: 8) {
+                    let gentle = log.activePlan?.gentle == true
+                    GuideButton(title: GuideFormat.minutes(guide.minutes), symbol: "play.fill", role: gentle ? .secondary : .primary) { store.startSession(rite, easy: false); onStart() }
+                    GuideButton(title: "Easy, \(guide.easyMinutes) min", symbol: "play.fill", role: gentle ? .primary : .secondary) { store.startSession(rite, easy: true); onStart() }
+                }
+            }
+            HStack(spacing: 8) {
+                GuideButton(title: done ? "Undo" : (rite.negative ? "Mark" : "Done"), symbol: done ? "arrow.uturn.left" : "checkmark") { onToggle(rite) }
+                planAction
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var planAction: some View {
+        if isToday, !rite.negative, !log.rest, var plan = log.activePlan {
+            if plan.riteIds.contains(rite.id) {
+                if plan.rites.count > DayPlan.minimumRites {
+                    GuideButton(title: "Take out of plan", role: .quiet) {
+                        plan.riteIds.removeAll { $0 == rite.id }
+                        plan.setAsideIds.removeAll { $0 == rite.id }
+                        store.setPlan(plan)
+                    }
+                }
+            } else {
+                GuideButton(title: "Add to plan", symbol: "plus", role: .quiet) {
+                    plan.riteIds.append(rite.id)
+                    store.setPlan(plan)
+                }
+            }
+        }
+    }
+}
+
+struct RiteDetailPopover: View {
+    @EnvironmentObject private var store: TrackerStore
+    @Environment(\.dismiss) private var dismiss
+    var rite: Rite
+    var dateKey: String
+    var onToggle: (Rite) -> Void
+
+    var body: some View {
+        ScrollView {
+            RiteDetailView(rite: rite, log: store.displayLog(for: dateKey), isToday: dateKey == store.todayKey, onToggle: onToggle) { dismiss() }
+                .padding(18)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(width: 330, height: 520)
+        .background(AppTheme.card)
+        .foregroundStyle(AppTheme.text)
+        .preferredColorScheme(.dark)
+    }
+}

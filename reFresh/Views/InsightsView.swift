@@ -49,7 +49,7 @@ struct InsightsView: View {
         HStack(spacing: 0) {
             figure("Days logged", "\(data.loggedDays)", "\(data.week.logged) in the last 7")
             figure("Average rating", one(data.averageRating), data.week.averageRating == nil ? "Not rated this week" : "\(one(data.week.averageRating)) in the last 7")
-            figure("Full days", "\(data.fullDays)", "\(DailyProgress.fullDayTarget) counted rites each")
+            figure("Full days", "\(data.fullDays)", "Your whole plan, or \(DailyProgress.fullDayTarget) rites")
             figure("Rites this week", "\(data.week.ritesKept)", data.week.rest == 0 ? "No rest days" : "\(data.week.rest) rest day\(data.week.rest == 1 ? "" : "s")")
         }
         .glassPanel(padding: 16)

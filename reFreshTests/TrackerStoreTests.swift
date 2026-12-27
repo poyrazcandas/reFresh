@@ -60,6 +60,28 @@ final class TrackerStoreTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: folder.appendingPathComponent(XCTUnwrap(aside)), encoding: .utf8), "{broken")
     }
 
+    func testPlanIsSavedAndUndone() async throws {
+        let store = try await openStore()
+        let undo = UndoManager()
+        store.undoManager = undo
+        let plan = DayPlan(sleep: .low, energy: .high, aim: .calm, riteIds: ["rite.bed", "rite.walk", "rite.plan"], setAsideIds: ["rite.walk"])
+        store.setPlan(plan, dateKey: "2026-12-20")
+        store.toggleHabit("rite.bed", dateKey: "2026-12-20")
+        store.flushBeforeQuit()
+        XCTAssertEqual(try saved().logs["2026-12-20"]?.plan, plan)
+        undo.undo()
+        XCTAssertNil(store.log(for: "2026-12-20").plan)
+    }
+
+    func testAPlanThatCannotBeReadDoesNotLoseTheDay() async throws {
+        let json = #"{"logs":{"2026-12-20":{"date":"2026-12-20","completedHabitIds":["rite.bed"],"rating":7,"plan":{"aim":"future"}}}}"#
+        try Data(json.utf8).write(to: trackerURL)
+        let store = try await openStore()
+        XCTAssertNil(store.storageWarning)
+        XCTAssertNil(store.log(for: "2026-12-20").plan)
+        XCTAssertEqual(store.log(for: "2026-12-20").rating, 7)
+    }
+
     func testUndoAndRedo() async throws {
         let store = try await openStore()
         let undo = UndoManager()

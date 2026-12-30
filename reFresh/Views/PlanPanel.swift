@@ -9,7 +9,7 @@ struct PlanPanel: View {
     @Binding var focused: String?
     @Binding var hovered: String?
     var onToggle: (Rite) -> Void
-    var onToggleGoal: (GoalTask) -> Void
+    var onTogglePursuit: (PursuitTask) -> Void
     var onEdit: () -> Void
     @AppStorage("showsExtras") private var showsExtras = false
 
@@ -17,9 +17,9 @@ struct PlanPanel: View {
         let completed = Set(log.completedHabitIds)
         let basics = store.basics
         let counted = basics.filter { plan.riteIds.contains($0.id) || completed.contains($0.id) }
-        let goals = store.goalTasks(forDay: plan)
-        let goalRites = Set(goals.compactMap(\.step.riteId))
-        let priorities = plan.rites.filter { !store.essentials.contains($0.id) && !goalRites.contains($0.id) }
+        let pursuits = store.pursuitTasks(forDay: plan)
+        let pursuitRites = Set(pursuits.compactMap(\.step.riteId))
+        let priorities = plan.rites.filter { !store.essentials.contains($0.id) && !pursuitRites.contains($0.id) }
         VStack(alignment: .leading, spacing: 12) {
             PhaseSwitcher()
             ScrollView {
@@ -30,11 +30,11 @@ struct PlanPanel: View {
                             BasicsGrid(rites: basics, completed: completed, selected: focused ?? current, counted: Set(plan.riteIds), hovered: $hovered, onToggle: onToggle) { focused = $0.id }
                         }
                     }
-                    if !goals.isEmpty {
+                    if !pursuits.isEmpty {
                         VStack(alignment: .leading, spacing: 4) {
-                            TierHeader(title: "For your goals", count: "\(goals.filter { $0.step.isDone(in: log) }.count) of \(goals.count)") {}
-                            ForEach(goals) { task in
-                                row(task.step.riteId ?? task.id, task.title, note: task.goal.name, done: task.step.isDone(in: log), quiet: false) { onToggleGoal(task) }
+                            TierHeader(title: "Your pursuits", count: "\(pursuits.filter { $0.step.isDone(in: log) }.count) of \(pursuits.count)") {}
+                            ForEach(pursuits) { task in
+                                row(task.step.riteId ?? task.id, task.title, note: task.pursuit.name, done: task.step.isDone(in: log), quiet: false) { onTogglePursuit(task) }
                             }
                         }
                     }
@@ -46,7 +46,7 @@ struct PlanPanel: View {
                                 .foregroundStyle(AppTheme.cyan)
                         }
                         if priorities.isEmpty {
-                            Text(goals.isEmpty ? "Only the basics today." : "Nothing beyond your goals today.").font(.system(size: 13)).foregroundStyle(AppTheme.mutedText).padding(.horizontal, 8)
+                            Text(pursuits.isEmpty ? "Only the basics today." : "Nothing beyond your pursuits today.").font(.system(size: 13)).foregroundStyle(AppTheme.mutedText).padding(.horizontal, 8)
                         }
                         ForEach(priorities) { row($0, completed, quiet: false) }
                     }

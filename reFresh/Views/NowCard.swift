@@ -7,7 +7,7 @@ struct NowCard: View {
     var step: DayGuide.Step
     @Binding var hovered: String?
     var onToggle: (Rite) -> Void
-    var onToggleGoal: (GoalTask) -> Void
+    var onTogglePursuit: (PursuitTask) -> Void
     var onFinishSession: () -> Void
     var onEditPlan: () -> Void
     var onShow: (Rite) -> Void
@@ -20,7 +20,7 @@ struct NowCard: View {
             Group {
                 switch step {
                 case let .next(rite, reason): next(rite, reason)
-                case let .goal(task): goal(task)
+                case let .pursuit(task): pursuit(task)
                 case let .waiting(phase):
                     message("You're done for now", "Your \(phase.title.lowercased()) rites open at 20:00. Until then, the time is yours.") {
                         GuideButton(title: "Start them early", symbol: phase.symbol) { store.phaseOverride = phase }
@@ -51,26 +51,26 @@ struct NowCard: View {
         }
     }
 
-    private func goal(_ task: GoalTask) -> some View {
+    private func pursuit(_ task: PursuitTask) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top, spacing: 14) {
-                GoalBadge()
+                PursuitBadge()
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(alignment: .firstTextBaseline) {
                         Text(task.title).font(.display(18)).lineLimit(1).minimumScaleFactor(0.8)
                         Spacer()
-                        Text("For your goal").font(.system(size: 12)).foregroundStyle(AppTheme.cyan).fixedSize()
+                        Text("For your pursuit").font(.system(size: 12)).foregroundStyle(AppTheme.cyan).fixedSize()
                     }
-                    Text("\(task.goal.name). \(store.weekLine(task.step))")
+                    Text(store.stepLine(task))
                         .font(.system(size: 13))
                         .foregroundStyle(AppTheme.mutedText)
                         .lineLimit(2, reservesSpace: true)
                 }
             }
             HStack(spacing: 8) {
-                GuideButton(title: "Mark done", symbol: "checkmark", role: .primary) { onToggleGoal(task) }
+                GuideButton(title: "Mark done", symbol: "checkmark", role: .primary) { onTogglePursuit(task) }
                 Spacer(minLength: 0)
-                GuideButton(title: "Open goal", role: .quiet) { store.openGoal(task.goal.id) }
+                GuideButton(title: "Open pursuit", role: .quiet) { store.openPursuit(task.pursuit.id) }
                 GuideButton(title: "Not today", role: .quiet) {
                     guard var plan = log.plan else { return }
                     plan.setAsideIds.append(task.id)
@@ -86,7 +86,7 @@ struct NowCard: View {
         let gentle = log.activePlan?.gentle == true
         let basic = store.essentials.contains(rite.id)
         let served = store.activeTask(forRite: rite.id)
-        let reason = served.map { "For \($0.goal.name). \(store.weekLine($0.step))" } ?? reason
+        let reason = served.map(store.stepLine) ?? reason
         let combo = Combo.finished(by: rite.id, Set(log.completedHabitIds))
         return VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top, spacing: 14) {
@@ -95,7 +95,7 @@ struct NowCard: View {
                     HStack(alignment: .firstTextBaseline) {
                         Text(rite.title).font(.display(18)).lineLimit(1).minimumScaleFactor(0.8)
                         Spacer()
-                        Text(basic ? "Daily basic" : (served == nil ? "Priority" : "For your goal"))
+                        Text(basic ? "Daily basic" : (served == nil ? "Priority" : "For your pursuit"))
                             .font(.system(size: 12))
                             .foregroundStyle(basic || served != nil ? AppTheme.cyan : AppTheme.mutedText)
                             .fixedSize()

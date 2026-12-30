@@ -43,7 +43,7 @@ struct AppShellView: View {
         HStack(spacing: 18) {
             Text("reFresh").font(.display(16, weight: .bold))
             HStack(spacing: 2) {
-                ForEach([AppTab.daily, .goals, .habits, .insights]) { tab in
+                ForEach([AppTab.daily, .pursuits, .habits, .insights]) { tab in
                     let selected = store.selectedTab == tab
                     Button { store.selectedTab = tab } label: {
                         Text(tab.title)
@@ -143,7 +143,7 @@ struct AppShellView: View {
     private var tabBody: some View {
         switch store.selectedTab {
         case .daily, .todos: SanctumView()
-        case .goals: GoalsView()
+        case .pursuits: PursuitsView()
         case .habits: CodexView()
         case .insights: InsightsView()
         }

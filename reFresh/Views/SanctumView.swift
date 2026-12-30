@@ -119,33 +119,33 @@ struct SanctumView: View {
 
     @ViewBuilder
     private func guidedDay(_ log: DailyLog, _ plan: DayPlan, _ stats: PlayerStatsSnapshot) -> some View {
-        let step = DayGuide.step(log: log, phase: store.activePhase, hour: context.hour, essentials: store.essentials, goals: store.goalTasks(in: plan)) ?? .complete
+        let step = DayGuide.step(log: log, phase: store.activePhase, hour: context.hour, essentials: store.essentials, pursuits: store.pursuitTasks(in: plan)) ?? .complete
         let current = currentRite(step)
-        let currentGoal: GoalTask? = if case let .goal(task) = step, store.session == nil { task } else { nil }
-        PlanPanel(log: log, plan: plan, current: currentGoal?.id ?? current?.id, focused: $focused, hovered: $hovered, onToggle: toggle, onToggleGoal: toggle) {
+        let currentPursuit: PursuitTask? = if case let .pursuit(task) = step, store.session == nil { task } else { nil }
+        PlanPanel(log: log, plan: plan, current: currentPursuit?.id ?? current?.id, focused: $focused, hovered: $hovered, onToggle: toggle, onTogglePursuit: toggle) {
             hovered = nil
             draft = PlanDraft(log: log, context: context)
         }
         .frame(width: 300)
         center {
             figure(stats, deltas(log), caption(stats))
-            NowCard(log: log, step: step, hovered: $hovered, onToggle: toggle, onToggleGoal: toggle, onFinishSession: finishSession, onEditPlan: {
+            NowCard(log: log, step: step, hovered: $hovered, onToggle: toggle, onTogglePursuit: toggle, onFinishSession: finishSession, onEditPlan: {
                 draft = PlanDraft(log: log, context: context)
             }, onShow: { focused = $0.id })
         }
         VStack(spacing: 14) {
             ScrollView {
-                if let task = store.goalTask(focused) ?? (focused == nil ? currentGoal : nil) {
+                if let task = store.pursuitTask(focused) ?? (focused == nil ? currentPursuit : nil) {
                     VStack(alignment: .leading, spacing: 12) {
-                        if focused != nil, let title = currentGoal?.title ?? current?.title, focused != currentGoal?.id {
+                        if focused != nil, let title = currentPursuit?.title ?? current?.title, focused != currentPursuit?.id {
                             GuideButton(title: "Back to \(title)", symbol: "chevron.left", role: .quiet) { focused = nil }
                         }
-                        GoalTaskDetail(task: task, log: log, onToggle: toggle).id(task.id)
+                        PursuitTaskDetail(task: task, log: log, onToggle: toggle).id(task.id)
                     }
                     .padding(6)
                 } else if let rite = focused.flatMap(RiteCatalog.rite) ?? current {
                     VStack(alignment: .leading, spacing: 12) {
-                        if focused != nil, let title = currentGoal?.title ?? current?.title, current?.id != focused {
+                        if focused != nil, let title = currentPursuit?.title ?? current?.title, current?.id != focused {
                             GuideButton(title: "Back to \(title)", symbol: "chevron.left", role: .quiet) { focused = nil }
                         }
                         RiteDetailView(rite: rite, log: log, isToday: true, onToggle: toggle)
@@ -234,7 +234,7 @@ struct SanctumView: View {
                         TierHeader(title: "Daily basics", count: "\(store.basics.filter { completed.contains($0.id) }.count) of \(store.basics.count)") { BasicsMenu() }
                         BasicsGrid(rites: store.basics, completed: completed, hovered: $hovered, onToggle: toggle)
                     }
-                    GoalStepList(log: log, onToggle: toggle)
+                    PursuitStepList(log: log, onToggle: toggle)
                     group("Day", .day, completed)
                 }
             }
@@ -284,7 +284,7 @@ struct SanctumView: View {
         if let landed { return landed.message }
         if let hovered, let rite = RiteCatalog.rite(id: hovered) { return comboHint(rite) ?? rite.detail }
         if stats.rest { return stats.readinessHint }
-        if let task = store.goalTask(hovered) { return "For \(task.goal.name). \(store.weekLine(task.step))" }
+        if let task = store.pursuitTask(hovered) { return "For \(task.pursuit.name). \(store.weekLine(task.step))" }
         return "\(stats.readinessHint), \(stats.countedRites) of \(stats.targetRites) \(stats.planned ? "planned" : "rites")"
     }
 
@@ -296,11 +296,11 @@ struct SanctumView: View {
         log.activePlan == nil ? "Full day. All \(DailyProgress.target(log)) rites kept." : "Full day. Everything you planned is done."
     }
 
-    private func toggle(_ task: GoalTask) {
+    private func toggle(_ task: PursuitTask) {
         if let rite = task.step.rite, !log.goalStepIds.contains(task.id) { toggle(rite); return }
         let before = log
         let completing = !task.step.isDone(in: before)
-        store.toggleGoalStep(task.step)
+        store.togglePursuitStep(task.step)
         hovered = nil
         if focused == task.id { focused = nil }
         let finishesDay = completing && !DailyProgress.isFullDay(before) && DailyProgress.isFullDay(log)
@@ -320,7 +320,7 @@ struct SanctumView: View {
             : (completing ? "\(rite.title), kept" : "\(rite.title), undone")
         if focused == rite.id { focused = nil }
         let served = completing ? store.activeTask(forRite: rite.id) : nil
-        landed = Landed(message: message + (served.map { ". \($0.goal.name), \(store.weekLine($0.step))" } ?? ""), deltas: change)
+        landed = Landed(message: message + (served.map { ". \($0.pursuit.name), \(store.weekLine($0.step))" } ?? ""), deltas: change)
         guard completing, !before.rest else { surge = nil; return }
         let finishesDay = !DailyProgress.isFullDay(before) && DailyProgress.isFullDay(log)
         if finishesDay {

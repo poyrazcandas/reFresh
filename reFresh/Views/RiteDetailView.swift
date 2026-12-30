@@ -27,7 +27,7 @@ struct RiteDetailView: View {
             if let task = store.activeTask(forRite: rite.id) {
                 section("Counts for") {
                     HStack {
-                        Text("\(task.goal.name), \(store.weekLine(task.step))").fixedSize(horizontal: false, vertical: true)
+                        Text("\(task.pursuit.name), \(store.weekLine(task.step))").fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 4)
                         WeekDots(step: task.step)
                     }

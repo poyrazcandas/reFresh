@@ -1,6 +1,6 @@
 import SwiftUI
 
-struct GoalBadge: View {
+struct PursuitBadge: View {
     var size: CGFloat = 40
 
     var body: some View {
@@ -13,24 +13,24 @@ struct GoalBadge: View {
     }
 }
 
-/// What a goal step is for, beside the day.
-struct GoalTaskDetail: View {
+/// What a pursuit step is for, beside the day.
+struct PursuitTaskDetail: View {
     @EnvironmentObject private var store: TrackerStore
-    var task: GoalTask
+    var task: PursuitTask
     var log: DailyLog
-    var onToggle: (GoalTask) -> Void
+    var onToggle: (PursuitTask) -> Void
 
     var body: some View {
         let done = task.step.isDone(in: log)
         VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 12) {
-                GoalBadge(size: 36)
+                PursuitBadge(size: 36)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(task.title).font(.display(15)).fixedSize(horizontal: false, vertical: true)
-                    Text(task.goal.name).font(.system(size: 12)).foregroundStyle(AppTheme.mutedText)
+                    Text(task.pursuit.name).font(.system(size: 12)).foregroundStyle(AppTheme.mutedText)
                 }
             }
-            if !task.goal.why.isEmpty { section("Why it matters") { Text(task.goal.why) } }
+            if !task.pursuit.why.isEmpty { section("Why it matters") { Text(task.pursuit.why) } }
             section("This week") {
                 HStack {
                     Text("\(store.weekCount(task.step)) of \(task.step.perWeek)").monospacedDigit()
@@ -38,16 +38,17 @@ struct GoalTaskDetail: View {
                     WeekDots(step: task.step)
                 }
             }
-            if let next = task.goal.nextMilestone { section("Next milestone") { Text(next.title) } }
+            if let cue = task.step.cueText { section("When and where") { Text(cue) } }
+            if let next = task.pursuit.nextGoal { section("Working toward") { Text(next.title) } }
             section("How did it go?") {
-                GoalAddField(prompt: "Add a note", multiline: true) { store.addNote($0, to: task.goal.id) }
-                if let note = task.goal.notes.first {
-                    Text("\(GoalDate.short(note.date)): \(note.text)").foregroundStyle(AppTheme.mutedText).lineLimit(4)
+                PursuitAddField(prompt: "Add a note", multiline: true) { store.addNote($0, to: task.pursuit.id) }
+                if let note = task.pursuit.notes.first {
+                    Text("\(PursuitDate.short(note.date)): \(note.text)").foregroundStyle(AppTheme.mutedText).lineLimit(4)
                 }
             }
             VStack(alignment: .leading, spacing: 8) {
                 GuideButton(title: done ? "Undo" : "Done", symbol: done ? "arrow.uturn.left" : "checkmark") { onToggle(task) }
-                GuideButton(title: "Open goal", symbol: "flag", role: .quiet) { store.openGoal(task.goal.id) }
+                GuideButton(title: "Open pursuit", symbol: "flag", role: .quiet) { store.openPursuit(task.pursuit.id) }
                 if var plan = log.activePlan, plan.goalStepIds.contains(task.id), plan.size > DayPlan.minimumRites {
                     GuideButton(title: "Take out of plan", role: .quiet) {
                         plan.goalStepIds.removeAll { $0 == task.id }
@@ -69,17 +70,17 @@ struct GoalTaskDetail: View {
     }
 }
 
-/// Every active goal step, for the full lists and for filling in an earlier day.
-struct GoalStepList: View {
+/// Every active pursuit step, for the full lists and for filling in an earlier day.
+struct PursuitStepList: View {
     @EnvironmentObject private var store: TrackerStore
     var log: DailyLog
-    var onToggle: (GoalTask) -> Void
+    var onToggle: (PursuitTask) -> Void
 
     var body: some View {
-        let tasks = GoalGuide.tasks(store.goals).filter { $0.step.riteId == nil && log.date >= GoalGuide.weekStart($0.goal.createdOn) }
+        let tasks = PursuitGuide.tasks(store.pursuits).filter { $0.step.riteId == nil && log.date >= PursuitGuide.weekStart($0.pursuit.createdOn) }
         if !tasks.isEmpty {
             VStack(alignment: .leading, spacing: 2) {
-                TierHeader(title: "For your goals") {}
+                TierHeader(title: "Your pursuits") {}
                 ForEach(tasks) { task in
                     let done = task.step.isDone(in: log)
                     Button { onToggle(task) } label: {
@@ -97,7 +98,7 @@ struct GoalStepList: View {
                                 .lineLimit(1)
                                 .layoutPriority(1)
                             Spacer(minLength: 4)
-                            Text(task.goal.name).font(.system(size: 11)).foregroundStyle(AppTheme.mutedText).lineLimit(1)
+                            Text(task.pursuit.name).font(.system(size: 11)).foregroundStyle(AppTheme.mutedText).lineLimit(1)
                         }
                         .padding(.horizontal, 8)
                         .frame(height: 32)

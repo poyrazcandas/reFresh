@@ -25,7 +25,7 @@ struct reFreshApp: App {
             CommandMenu("Go") {
                 Button("Sanctum") { store.selectedTab = .daily }
                     .keyboardShortcut("1", modifiers: .command)
-                Button("Goals") { store.selectedTab = .goals }
+                Button("Pursuits") { store.selectedTab = .pursuits }
                     .keyboardShortcut("2", modifiers: .command)
                 Button("Codex") { store.selectedTab = .habits }
                     .keyboardShortcut("3", modifiers: .command)

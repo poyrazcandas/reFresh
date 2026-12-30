@@ -39,7 +39,7 @@ struct PlanDraft: Equatable {
         place(id, level)
     }
 
-    mutating func setGoalStep(_ id: String, _ isIn: Bool) {
+    mutating func setPursuitStep(_ id: String, _ isIn: Bool) {
         movedSteps[id] = isIn
         placeStep(id, isIn)
     }
@@ -69,7 +69,7 @@ struct PlanDraft: Equatable {
         plan.riteIds = suggestion.rites
         plan.bonusIds = suggestion.bonus
         for (id, level) in moved { place(id, level) }
-        plan.goalStepIds = suggestion.goalSteps
+        plan.goalStepIds = suggestion.pursuitSteps
         for (id, isIn) in movedSteps { placeStep(id, isIn) }
         plan.setAsideIds = plan.setAsideIds.filter { plan.riteIds.contains($0) || plan.goalStepIds.contains($0) }
     }
@@ -205,9 +205,9 @@ struct PlannerPreview: View {
 
     var body: some View {
         let basics = draft.plan.rites.filter { context.essentials.contains($0.id) }
-        let goals = store.goalTasks(forDay: draft.plan)
-        let goalRites = Set(goals.compactMap(\.step.riteId))
-        let priorities = draft.plan.rites.filter { !context.essentials.contains($0.id) && !goalRites.contains($0.id) }
+        let pursuits = store.pursuitTasks(forDay: draft.plan)
+        let pursuitRites = Set(pursuits.compactMap(\.step.riteId))
+        let priorities = draft.plan.rites.filter { !context.essentials.contains($0.id) && !pursuitRites.contains($0.id) }
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 VStack(alignment: .leading, spacing: 4) {
@@ -219,13 +219,13 @@ struct PlannerPreview: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 8)
                 }
-                if !GoalGuide.tasks(store.goals).isEmpty {
+                if !PursuitGuide.tasks(store.pursuits).isEmpty {
                     VStack(alignment: .leading, spacing: 2) {
-                        TierHeader(title: "For your goals", count: "\(goals.count)") { addGoalMenu(goals) }
-                        if goals.isEmpty {
+                        TierHeader(title: "Your pursuits", count: "\(pursuits.count)") { addPursuitMenu(pursuits) }
+                        if pursuits.isEmpty {
                             Text("Nothing due today.").font(.system(size: 13)).foregroundStyle(AppTheme.mutedText).padding(.horizontal, 8)
                         }
-                        ForEach(goals) { goalRow($0) }
+                        ForEach(pursuits) { pursuitRow($0) }
                     }
                 }
                 VStack(alignment: .leading, spacing: 2) {
@@ -244,20 +244,20 @@ struct PlannerPreview: View {
         .glassPanel(padding: 10)
     }
 
-    private func place(_ task: GoalTask, _ isIn: Bool) {
-        if let rite = task.step.rite { draft.move(rite.id, to: isIn ? .priority : .out) } else { draft.setGoalStep(task.id, isIn) }
+    private func place(_ task: PursuitTask, _ isIn: Bool) {
+        if let rite = task.step.rite { draft.move(rite.id, to: isIn ? .priority : .out) } else { draft.setPursuitStep(task.id, isIn) }
     }
 
     @ViewBuilder
-    private func addGoalMenu(_ taken: [GoalTask]) -> some View {
-        let open = GoalGuide.tasks(store.goals).filter { task in
+    private func addPursuitMenu(_ taken: [PursuitTask]) -> some View {
+        let open = PursuitGuide.tasks(store.pursuits).filter { task in
             !taken.contains { $0.id == task.id } && !(task.step.riteId.map(draft.plan.riteIds.contains) ?? false)
         }
         if !open.isEmpty {
             Menu("Add") {
-                ForEach(store.activeGoals.filter { goal in open.contains { $0.goal.id == goal.id } }) { goal in
-                    Section(goal.name) {
-                        ForEach(open.filter { $0.goal.id == goal.id }) { task in Button(task.title) { place(task, true) } }
+                ForEach(store.activePursuits.filter { pursuit in open.contains { $0.pursuit.id == pursuit.id } }) { pursuit in
+                    Section(pursuit.name) {
+                        ForEach(open.filter { $0.pursuit.id == pursuit.id }) { task in Button(task.title) { place(task, true) } }
                     }
                 }
             }
@@ -267,11 +267,11 @@ struct PlannerPreview: View {
             .fixedSize()
             .font(.system(size: 12, weight: .medium))
             .foregroundStyle(AppTheme.cyan)
-            .accessibilityLabel("Add a goal step")
+            .accessibilityLabel("Add a pursuit step")
         }
     }
 
-    private func goalRow(_ task: GoalTask) -> some View {
+    private func pursuitRow(_ task: PursuitTask) -> some View {
         let done = task.step.isDone(in: store.log(for: store.selectedDateKey))
         return HStack(spacing: 9) {
             Image(systemName: done ? "checkmark" : (task.step.rite?.icon ?? "flag.fill"))
@@ -280,7 +280,7 @@ struct PlannerPreview: View {
                 .frame(width: 20)
             VStack(alignment: .leading, spacing: 1) {
                 Text(task.title).font(.system(size: 14, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.85)
-                Text("\(task.goal.name), \(store.weekLine(task.step))").font(.system(size: 11)).foregroundStyle(AppTheme.mutedText).lineLimit(1)
+                Text("\(task.pursuit.name), \(store.weekLine(task.step))").font(.system(size: 11)).foregroundStyle(AppTheme.mutedText).lineLimit(1)
             }
             Spacer(minLength: 4)
             icon("xmark", "Leave out \(task.title)") { place(task, false) }
@@ -371,11 +371,11 @@ struct PlannerSummary: View {
     var body: some View {
         let rites = draft.plan.rites
         let basics = rites.filter { context.essentials.contains($0.id) }.count
-        let goals = store.goalTasks(forDay: draft.plan)
-        let priorities = rites.count - basics - Set(goals.compactMap(\.step.riteId)).count
+        let pursuits = store.pursuitTasks(forDay: draft.plan)
+        let priorities = rites.count - basics - Set(pursuits.compactMap(\.step.riteId)).count
         let ready = draft.plan.size >= DayPlan.minimumRites
         let parts = ["\(basics) basic\(basics == 1 ? "" : "s")"]
-            + (goals.isEmpty ? [] : ["\(goals.count) for your goals"])
+            + (pursuits.isEmpty ? [] : ["\(pursuits.count) for your pursuits"])
             + ["\(priorities) \(priorities == 1 ? "priority" : "priorities")"]
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {

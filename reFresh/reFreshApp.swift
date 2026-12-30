@@ -25,10 +25,12 @@ struct reFreshApp: App {
             CommandMenu("Go") {
                 Button("Sanctum") { store.selectedTab = .daily }
                     .keyboardShortcut("1", modifiers: .command)
-                Button("Codex") { store.selectedTab = .habits }
+                Button("Goals") { store.selectedTab = .goals }
                     .keyboardShortcut("2", modifiers: .command)
-                Button("Insights") { store.selectedTab = .insights }
+                Button("Codex") { store.selectedTab = .habits }
                     .keyboardShortcut("3", modifiers: .command)
+                Button("Insights") { store.selectedTab = .insights }
+                    .keyboardShortcut("4", modifiers: .command)
                 Divider()
                 Button(store.showsAllRites ? "Guided Day" : "All Rites") {
                     store.openDay(store.todayKey)

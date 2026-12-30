@@ -18,11 +18,18 @@ struct MenuBarStatusView: View {
             }
             if !log.rest {
                 Divider()
-                let next = nextRites(log)
-                if next.isEmpty {
+                let next = nextRites(log), goals = nextGoals(log)
+                if next.isEmpty && goals.isEmpty {
                     Text(log.activePlan == nil ? "Every \(store.autoPhase.title.lowercased()) rite is kept." : "Nothing left in the plan for now.").foregroundStyle(.secondary)
                 } else {
                     VStack(alignment: .leading, spacing: 8) {
+                        ForEach(goals) { task in
+                            Toggle(task.title, isOn: Binding(
+                                get: { false },
+                                set: { _ in store.toggleGoalStep(task.step, dateKey: store.todayKey) }
+                            ))
+                            .toggleStyle(.checkbox)
+                        }
                         ForEach(next) { rite in
                             Toggle(rite.title, isOn: Binding(
                                 get: { false },
@@ -48,6 +55,11 @@ struct MenuBarStatusView: View {
         .padding(14)
         .frame(width: 280)
         .disabled(!store.loaded)
+    }
+
+    private func nextGoals(_ log: DailyLog) -> [GoalTask] {
+        let hour = Calendar.current.component(.hour, from: store.now), aside = log.activePlan?.setAsideIds ?? []
+        return store.goalTasks(in: log.activePlan).filter { !$0.step.isDone(in: log) && !aside.contains($0.id) && GoalGuide.fits($0, hour: hour) }
     }
 
     private func nextRites(_ log: DailyLog) -> [Rite] {

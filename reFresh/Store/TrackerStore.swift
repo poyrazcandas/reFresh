@@ -17,6 +17,8 @@ final class TrackerStore: ObservableObject {
     @Published var phaseOverride: DayPhase?
     /// Off shows the guided day, on shows every rite.
     @Published var showsAllRites = false
+    /// The goal open in the Goals tab.
+    @Published var openGoalId: String?
     @Published private(set) var session: RiteSession?
 
     /// The main window's undo manager, so checks, ratings and rest days answer to ⌘Z.
@@ -60,6 +62,7 @@ final class TrackerStore: ObservableObject {
     /// The daily basics in the order of the day.
     var basics: [Rite] { let ids = essentials; return RiteCatalog.rites.filter { ids.contains($0.id) && !$0.negative } }
     var logs: [String: DailyLog] { data.logs }
+    var goals: [Goal] { data.goals }
     var todos: [TodoItem] { data.todos }
     var todoTags: [TodoTag] { data.todoTags }
     var calendarSources: [CalendarSource] { data.calendarSources }
@@ -192,8 +195,144 @@ final class TrackerStore: ObservableObject {
             completed: Set(log(for: dateKey).completedHabitIds),
             recent: recent,
             known: Set(data.logs.values.flatMap(\.completedHabitIds)),
-            essentials: essentials
+            essentials: essentials,
+            goalsDue: GoalGuide.due(goals, on: dateKey, logs: data.logs),
+            goalsDone: GoalGuide.tasks(goals).filter { $0.step.isDone(in: data.logs[dateKey]) }
         )
+    }
+
+    // MARK: Goals
+
+    var activeGoals: [Goal] { goals.filter { $0.status == .active } }
+    func goal(_ id: String?) -> Goal? { goals.first { $0.id == id } }
+
+    /// Any step by its id, from active goals or not.
+    func goalTask(_ id: String?) -> GoalTask? {
+        for goal in goals { if let step = goal.steps.first(where: { $0.id == id }) { return GoalTask(goal: goal, step: step) } }
+        return nil
+    }
+
+    /// The active step a rite counts for.
+    func activeTask(forRite id: String) -> GoalTask? { GoalGuide.tasks(goals).first { $0.step.riteId == id } }
+
+    /// Goal steps in a plan that are not rites.
+    func goalTasks(in plan: DayPlan?) -> [GoalTask] { (plan?.goalStepIds ?? []).compactMap { goalTask($0) } }
+
+    /// What a day's plan holds for goals: their own steps, and rites that are a step. Basics stay basics.
+    func goalTasks(forDay plan: DayPlan) -> [GoalTask] {
+        goalTasks(in: plan) + plan.rites.filter { !essentials.contains($0.id) }.compactMap { activeTask(forRite: $0.id) }
+    }
+
+    /// "2 of 3 this week"
+    func weekLine(_ step: GoalStep) -> String { "\(weekCount(step)) of \(step.perWeek) this week" }
+
+    func weekCount(_ step: GoalStep, on dateKey: String? = nil) -> Int {
+        GoalGuide.count(step, weekOf: dateKey ?? todayKey, logs: data.logs)
+    }
+
+    /// Over the limit, a new goal waits under "Later". Returns its id.
+    @discardableResult
+    func addGoal(_ goal: Goal, at index: Int? = nil) -> String {
+        var goal = goal
+        if goal.status == .active, activeGoals.count >= Goal.activeLimit { goal.status = .later }
+        data.goals.insert(goal, at: min(index ?? data.goals.count, data.goals.count))
+        persist()
+        registerGoalUndo("New Goal") { $0.deleteGoal(goal.id) }
+        return goal.id
+    }
+
+    func deleteGoal(_ id: String) {
+        guard let index = data.goals.firstIndex(where: { $0.id == id }) else { return }
+        let goal = data.goals.remove(at: index)
+        persist()
+        registerGoalUndo("Delete Goal") { $0.addGoal(goal, at: index) }
+        tidyTodaysGoals()
+    }
+
+    /// Changes one part of a goal. Without an undo name it is typing: saved after a pause.
+    func editGoal<Value: Equatable>(_ id: String, _ part: WritableKeyPath<Goal, Value>, to value: Value, undo name: String? = nil) {
+        guard let index = data.goals.firstIndex(where: { $0.id == id }) else { return }
+        let previous = data.goals[index][keyPath: part]
+        guard previous != value else { return }
+        data.goals[index][keyPath: part] = value
+        guard let name else { scheduleDebouncedSave(); return }
+        persist()
+        registerGoalUndo(name) { $0.editGoal(id, part, to: previous, undo: name) }
+        tidyTodaysGoals()
+    }
+
+    func addNote(_ text: String, to id: String) {
+        guard let goal = goal(id) else { return }
+        editGoal(id, \.notes, to: [GoalNote(date: todayKey, text: text)] + goal.notes, undo: "New Note")
+    }
+
+    func openGoal(_ id: String) {
+        openGoalId = id
+        selectedTab = .goals
+    }
+
+    func setGoalStatus(_ id: String, _ status: GoalStatus) {
+        if status == .active, goal(id)?.status != .active, activeGoals.count >= Goal.activeLimit { return }
+        editGoal(id, \.status, to: status, undo: "Goal Change")
+    }
+
+    func toggleGoalStep(_ step: GoalStep, dateKey: String? = nil) {
+        let key = dateKey ?? selectedDateKey
+        let log = log(for: key)
+        // A step that is a rite is ticked as the rite, so its stats and combos count too.
+        if let rite = step.rite, !log.goalStepIds.contains(step.id) {
+            toggleHabit(rite.id, dateKey: key)
+            return
+        }
+        if let rite = step.rite, log.completedHabitIds.contains(rite.id) { toggleHabit(rite.id, dateKey: key) }
+        mutateLog(dateKey: key, immediate: true) { log in
+            if log.goalStepIds.contains(step.id) {
+                log.goalStepIds.removeAll { $0 == step.id }
+            } else {
+                log.goalStepIds.append(step.id)
+            }
+        }
+        registerUndo("Goal Step", on: key) { $0.toggleGoalStep(GoalStep(id: step.id, title: step.title), dateKey: key) }
+    }
+
+    func isInTodaysPlan(_ step: GoalStep) -> Bool {
+        guard let plan = log(for: todayKey).activePlan else { return false }
+        return plan.goalStepIds.contains(step.id) || step.riteId.map(plan.riteIds.contains) == true
+    }
+
+    func addToToday(_ step: GoalStep) {
+        guard var plan = log(for: todayKey).activePlan, !isInTodaysPlan(step) else { return }
+        if let rite = step.rite {
+            plan.riteIds.append(rite.id)
+            plan.bonusIds.removeAll { $0 == rite.id }
+        } else {
+            plan.goalStepIds.append(step.id)
+        }
+        setPlan(plan, dateKey: todayKey)
+    }
+
+    /// Steps that were deleted, paused or became a rite must not stay open in today's plan.
+    private func tidyTodaysGoals() {
+        let today = log(for: todayKey)
+        guard var plan = today.plan, !plan.goalStepIds.isEmpty else { return }
+        for id in plan.goalStepIds {
+            let task = goalTask(id)
+            if let task, today.goalStepIds.contains(id) || (task.step.riteId == nil && task.goal.status == .active) { continue }
+            plan.goalStepIds.removeAll { $0 == id }
+            plan.setAsideIds.removeAll { $0 == id }
+            if let rite = task?.step.rite, task?.goal.status == .active, !plan.riteIds.contains(rite.id) {
+                plan.riteIds.append(rite.id)
+                plan.bonusIds.removeAll { $0 == rite.id }
+            }
+        }
+        setPlan(plan, dateKey: todayKey)
+    }
+
+    /// Unlike a day's undo, this one stays where the user is.
+    private func registerGoalUndo(_ name: String, _ action: @escaping @MainActor (TrackerStore) -> Void) {
+        guard let undoManager else { return }
+        undoManager.registerUndo(withTarget: self) { store in MainActor.assumeIsolated { action(store) } }
+        undoManager.setActionName(name)
     }
 
     // MARK: Guided sessions
@@ -480,12 +619,13 @@ final class TrackerStore: ObservableObject {
 }
 
 enum AppTab: String, CaseIterable, Identifiable {
-    case daily, habits, insights, todos
+    case daily, goals, habits, insights, todos
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .daily: return "Sanctum"
+        case .goals: return "Goals"
         case .habits: return "Codex"
         case .insights: return "Insights"
         case .todos: return "To-Do/Calendar"
@@ -495,6 +635,7 @@ enum AppTab: String, CaseIterable, Identifiable {
     var systemImage: String {
         switch self {
         case .daily: return "calendar"
+        case .goals: return "flag"
         case .habits: return "list.bullet.rectangle"
         case .insights: return "chart.bar"
         case .todos: return "checklist"

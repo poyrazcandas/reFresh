@@ -9,6 +9,7 @@ struct PlanPanel: View {
     @Binding var focused: String?
     @Binding var hovered: String?
     var onToggle: (Rite) -> Void
+    var onToggleGoal: (GoalTask) -> Void
     var onEdit: () -> Void
     @AppStorage("showsExtras") private var showsExtras = false
 
@@ -16,7 +17,9 @@ struct PlanPanel: View {
         let completed = Set(log.completedHabitIds)
         let basics = store.basics
         let counted = basics.filter { plan.riteIds.contains($0.id) || completed.contains($0.id) }
-        let priorities = plan.rites.filter { !store.essentials.contains($0.id) }
+        let goals = store.goalTasks(forDay: plan)
+        let goalRites = Set(goals.compactMap(\.step.riteId))
+        let priorities = plan.rites.filter { !store.essentials.contains($0.id) && !goalRites.contains($0.id) }
         VStack(alignment: .leading, spacing: 12) {
             PhaseSwitcher()
             ScrollView {
@@ -27,6 +30,14 @@ struct PlanPanel: View {
                             BasicsGrid(rites: basics, completed: completed, selected: focused ?? current, counted: Set(plan.riteIds), hovered: $hovered, onToggle: onToggle) { focused = $0.id }
                         }
                     }
+                    if !goals.isEmpty {
+                        VStack(alignment: .leading, spacing: 4) {
+                            TierHeader(title: "For your goals", count: "\(goals.filter { $0.step.isDone(in: log) }.count) of \(goals.count)") {}
+                            ForEach(goals) { task in
+                                row(task.step.riteId ?? task.id, task.title, note: task.goal.name, done: task.step.isDone(in: log), quiet: false) { onToggleGoal(task) }
+                            }
+                        }
+                    }
                     VStack(alignment: .leading, spacing: 4) {
                         TierHeader(title: "Priorities", count: priorities.isEmpty ? nil : progress(priorities, completed)) {
                             Button("Edit plan", action: onEdit)
@@ -35,7 +46,7 @@ struct PlanPanel: View {
                                 .foregroundStyle(AppTheme.cyan)
                         }
                         if priorities.isEmpty {
-                            Text("Only the basics today.").font(.system(size: 13)).foregroundStyle(AppTheme.mutedText).padding(.horizontal, 8)
+                            Text(goals.isEmpty ? "Only the basics today." : "Nothing beyond your goals today.").font(.system(size: 13)).foregroundStyle(AppTheme.mutedText).padding(.horizontal, 8)
                         }
                         ForEach(priorities) { row($0, completed, quiet: false) }
                     }
@@ -82,11 +93,17 @@ struct PlanPanel: View {
     }
 
     private func row(_ rite: Rite, _ completed: Set<String>, quiet: Bool) -> some View {
-        let done = completed.contains(rite.id)
-        let aside = !done && plan.setAsideIds.contains(rite.id)
-        let shown = (focused ?? current) == rite.id
+        row(rite.id, rite.title, note: rite.category.shortTitle, done: completed.contains(rite.id), quiet: quiet) { onToggle(rite) }
+            .contextMenu {
+                Button("Make it a daily basic") { store.setEssential(rite.id, true) }
+            }
+    }
+
+    private func row(_ id: String, _ title: String, note: String, done: Bool, quiet: Bool, onTick: @escaping () -> Void) -> some View {
+        let aside = !done && plan.setAsideIds.contains(id)
+        let shown = (focused ?? current) == id
         return HStack(spacing: 0) {
-            Button { onToggle(rite) } label: {
+            Button(action: onTick) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 6, style: .continuous).fill(done ? AppTheme.cyan : AppTheme.raised)
                     if done { Image(systemName: "checkmark").font(.system(size: 10.5, weight: .bold)).foregroundStyle(AppTheme.background) }
@@ -98,36 +115,35 @@ struct PlanPanel: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(rite.title)
+            .accessibilityLabel(title)
             .accessibilityValue(done ? "Checked" : "Not checked")
             .accessibilityAddTraits(.isToggle)
-            Button { focused = rite.id } label: {
+            Button { focused = id } label: {
                 HStack {
-                    Text(rite.title)
+                    Text(title)
                         .font(.system(size: quiet ? 13 : 14, weight: quiet ? .regular : .semibold))
                         .foregroundStyle(done || aside || quiet ? AppTheme.mutedText : AppTheme.text)
                         .lineLimit(1)
                         .minimumScaleFactor(0.85)
                     Spacer(minLength: 4)
-                    Text(aside ? "Not today" : rite.category.shortTitle)
+                    Text(aside ? "Not today" : note)
                         .font(.system(size: 11))
                         .foregroundStyle(AppTheme.mutedText)
-                        .fixedSize()
+                        .lineLimit(1)
+                        .frame(maxWidth: 104, alignment: .trailing)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
                 .padding(.trailing, 8)
                 .frame(maxHeight: .infinity)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("About \(rite.title)")
+            .accessibilityLabel("About \(title)")
         }
         .frame(height: quiet ? 30 : 36)
-        .background(shown || hovered == rite.id ? AppTheme.raised : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .background(shown || hovered == id ? AppTheme.raised : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         .onHover { inside in
-            if inside { hovered = rite.id } else if hovered == rite.id { hovered = nil }
-        }
-        .contextMenu {
-            Button("Make it a daily basic") { store.setEssential(rite.id, true) }
+            if inside { hovered = id } else if hovered == id { hovered = nil }
         }
     }
 }

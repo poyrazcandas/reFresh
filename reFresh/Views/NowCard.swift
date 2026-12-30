@@ -7,6 +7,7 @@ struct NowCard: View {
     var step: DayGuide.Step
     @Binding var hovered: String?
     var onToggle: (Rite) -> Void
+    var onToggleGoal: (GoalTask) -> Void
     var onFinishSession: () -> Void
     var onEditPlan: () -> Void
     var onShow: (Rite) -> Void
@@ -19,6 +20,7 @@ struct NowCard: View {
             Group {
                 switch step {
                 case let .next(rite, reason): next(rite, reason)
+                case let .goal(task): goal(task)
                 case let .waiting(phase):
                     message("You're done for now", "Your \(phase.title.lowercased()) rites open at 20:00. Until then, the time is yours.") {
                         GuideButton(title: "Start them early", symbol: phase.symbol) { store.phaseOverride = phase }
@@ -26,7 +28,7 @@ struct NowCard: View {
                         GuideButton(title: "Edit plan", role: .quiet, action: onEditPlan)
                     }
                 case let .setAside(count):
-                    message("Nothing left for now", count == 1 ? "One rite is set aside for today." : "\(count) rites are set aside for today.") {
+                    message("Nothing left for now", count == 1 ? "One thing is set aside for today." : "\(count) things are set aside for today.") {
                         GuideButton(title: "Bring back", symbol: "arrow.uturn.left") {
                             guard var plan = log.plan else { return }
                             plan.setAsideIds = []
@@ -34,11 +36,11 @@ struct NowCard: View {
                         }
                     }
                 case let .closed(count):
-                    message("Tonight is done", count == 1 ? "One rite from earlier stays open, and that is fine." : "\(count) rites from earlier stay open, and that is fine.") {
+                    message("Tonight is done", count == 1 ? "One thing from earlier stays open, and that is fine." : "\(count) things from earlier stay open, and that is fine.") {
                         GuideButton(title: "Edit plan", role: .quiet, action: onEditPlan)
                     }
                 case .complete:
-                    message("That's the day", "Your basics and priorities are done. Anything more is a bonus.") {
+                    message("That's the day", "Everything you planned is done. Anything more is a bonus.") {
                         extraButton
                         GuideButton(title: "Edit plan", role: .quiet, action: onEditPlan)
                     }
@@ -49,10 +51,42 @@ struct NowCard: View {
         }
     }
 
+    private func goal(_ task: GoalTask) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: 14) {
+                GoalBadge()
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(task.title).font(.display(18)).lineLimit(1).minimumScaleFactor(0.8)
+                        Spacer()
+                        Text("For your goal").font(.system(size: 12)).foregroundStyle(AppTheme.cyan).fixedSize()
+                    }
+                    Text("\(task.goal.name). \(store.weekLine(task.step))")
+                        .font(.system(size: 13))
+                        .foregroundStyle(AppTheme.mutedText)
+                        .lineLimit(2, reservesSpace: true)
+                }
+            }
+            HStack(spacing: 8) {
+                GuideButton(title: "Mark done", symbol: "checkmark", role: .primary) { onToggleGoal(task) }
+                Spacer(minLength: 0)
+                GuideButton(title: "Open goal", role: .quiet) { store.openGoal(task.goal.id) }
+                GuideButton(title: "Not today", role: .quiet) {
+                    guard var plan = log.plan else { return }
+                    plan.setAsideIds.append(task.id)
+                    store.setPlan(plan)
+                }
+                .help("Stop suggesting it today. It stays in the plan as open.")
+            }
+        }
+    }
+
     private func next(_ rite: Rite, _ reason: String) -> some View {
         let guide = rite.guide
         let gentle = log.activePlan?.gentle == true
         let basic = store.essentials.contains(rite.id)
+        let served = store.activeTask(forRite: rite.id)
+        let reason = served.map { "For \($0.goal.name). \(store.weekLine($0.step))" } ?? reason
         let combo = Combo.finished(by: rite.id, Set(log.completedHabitIds))
         return VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top, spacing: 14) {
@@ -61,9 +95,9 @@ struct NowCard: View {
                     HStack(alignment: .firstTextBaseline) {
                         Text(rite.title).font(.display(18)).lineLimit(1).minimumScaleFactor(0.8)
                         Spacer()
-                        Text(basic ? "Daily basic" : "Priority")
+                        Text(basic ? "Daily basic" : (served == nil ? "Priority" : "For your goal"))
                             .font(.system(size: 12))
-                            .foregroundStyle(basic ? AppTheme.cyan : AppTheme.mutedText)
+                            .foregroundStyle(basic || served != nil ? AppTheme.cyan : AppTheme.mutedText)
                             .fixedSize()
                     }
                     Text(gentle ? "Easy version today: \(guide.easy)" : (combo.map { "This finishes the \($0.title) combo. \(rite.detail)" } ?? reason))

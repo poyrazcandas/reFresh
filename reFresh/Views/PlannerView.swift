@@ -6,6 +6,7 @@ struct PlanDraft: Equatable {
 
     private(set) var plan: DayPlan
     private var moved: [String: Level] = [:]
+    private var movedSteps: [String: Bool] = [:]
     let isEdit: Bool
 
     init(log: DailyLog, context: PlanMaker.Context) {
@@ -38,6 +39,16 @@ struct PlanDraft: Equatable {
         place(id, level)
     }
 
+    mutating func setGoalStep(_ id: String, _ isIn: Bool) {
+        movedSteps[id] = isIn
+        placeStep(id, isIn)
+    }
+
+    private mutating func placeStep(_ id: String, _ isIn: Bool) {
+        plan.goalStepIds.removeAll { $0 == id }
+        if isIn { plan.goalStepIds.append(id) } else { plan.setAsideIds.removeAll { $0 == id } }
+    }
+
     /// Something ticked while planning joins the day; unticked, it leaves again if its time has passed.
     mutating func setDone(_ rite: Rite, _ done: Bool, context: PlanMaker.Context) {
         if done || PlanMaker.isOpen(rite, context) { place(rite.id, .priority) } else { place(rite.id, .out) }
@@ -58,7 +69,9 @@ struct PlanDraft: Equatable {
         plan.riteIds = suggestion.rites
         plan.bonusIds = suggestion.bonus
         for (id, level) in moved { place(id, level) }
-        plan.setAsideIds = plan.setAsideIds.filter(plan.riteIds.contains)
+        plan.goalStepIds = suggestion.goalSteps
+        for (id, isIn) in movedSteps { placeStep(id, isIn) }
+        plan.setAsideIds = plan.setAsideIds.filter { plan.riteIds.contains($0) || plan.goalStepIds.contains($0) }
     }
 }
 
@@ -192,7 +205,9 @@ struct PlannerPreview: View {
 
     var body: some View {
         let basics = draft.plan.rites.filter { context.essentials.contains($0.id) }
-        let priorities = draft.plan.rites.filter { !context.essentials.contains($0.id) }
+        let goals = store.goalTasks(forDay: draft.plan)
+        let goalRites = Set(goals.compactMap(\.step.riteId))
+        let priorities = draft.plan.rites.filter { !context.essentials.contains($0.id) && !goalRites.contains($0.id) }
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 VStack(alignment: .leading, spacing: 4) {
@@ -203,6 +218,15 @@ struct PlannerPreview: View {
                         .lineSpacing(2)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 8)
+                }
+                if !GoalGuide.tasks(store.goals).isEmpty {
+                    VStack(alignment: .leading, spacing: 2) {
+                        TierHeader(title: "For your goals", count: "\(goals.count)") { addGoalMenu(goals) }
+                        if goals.isEmpty {
+                            Text("Nothing due today.").font(.system(size: 13)).foregroundStyle(AppTheme.mutedText).padding(.horizontal, 8)
+                        }
+                        ForEach(goals) { goalRow($0) }
+                    }
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     TierHeader(title: "Priorities", count: "\(priorities.count)") { addMenu(.priority) }
@@ -218,6 +242,52 @@ struct PlannerPreview: View {
         .scrollBounceBehavior(.basedOnSize)
         .frame(maxHeight: .infinity, alignment: .top)
         .glassPanel(padding: 10)
+    }
+
+    private func place(_ task: GoalTask, _ isIn: Bool) {
+        if let rite = task.step.rite { draft.move(rite.id, to: isIn ? .priority : .out) } else { draft.setGoalStep(task.id, isIn) }
+    }
+
+    @ViewBuilder
+    private func addGoalMenu(_ taken: [GoalTask]) -> some View {
+        let open = GoalGuide.tasks(store.goals).filter { task in
+            !taken.contains { $0.id == task.id } && !(task.step.riteId.map(draft.plan.riteIds.contains) ?? false)
+        }
+        if !open.isEmpty {
+            Menu("Add") {
+                ForEach(store.activeGoals.filter { goal in open.contains { $0.goal.id == goal.id } }) { goal in
+                    Section(goal.name) {
+                        ForEach(open.filter { $0.goal.id == goal.id }) { task in Button(task.title) { place(task, true) } }
+                    }
+                }
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .font(.system(size: 12, weight: .medium))
+            .foregroundStyle(AppTheme.cyan)
+            .accessibilityLabel("Add a goal step")
+        }
+    }
+
+    private func goalRow(_ task: GoalTask) -> some View {
+        let done = task.step.isDone(in: store.log(for: store.selectedDateKey))
+        return HStack(spacing: 9) {
+            Image(systemName: done ? "checkmark" : (task.step.rite?.icon ?? "flag.fill"))
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(AppTheme.cyan)
+                .frame(width: 20)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(task.title).font(.system(size: 14, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.85)
+                Text("\(task.goal.name), \(store.weekLine(task.step))").font(.system(size: 11)).foregroundStyle(AppTheme.mutedText).lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            icon("xmark", "Leave out \(task.title)") { place(task, false) }
+        }
+        .padding(.leading, 8)
+        .padding(.trailing, 2)
+        .frame(height: 42)
     }
 
     private func addMenu(_ level: PlanDraft.Level) -> some View {
@@ -292,6 +362,7 @@ struct PlannerPreview: View {
 }
 
 struct PlannerSummary: View {
+    @EnvironmentObject private var store: TrackerStore
     var draft: PlanDraft
     var context: PlanMaker.Context
     var onStart: () -> Void
@@ -300,11 +371,15 @@ struct PlannerSummary: View {
     var body: some View {
         let rites = draft.plan.rites
         let basics = rites.filter { context.essentials.contains($0.id) }.count
-        let priorities = rites.count - basics
-        let ready = rites.count >= DayPlan.minimumRites
+        let goals = store.goalTasks(forDay: draft.plan)
+        let priorities = rites.count - basics - Set(goals.compactMap(\.step.riteId)).count
+        let ready = draft.plan.size >= DayPlan.minimumRites
+        let parts = ["\(basics) basic\(basics == 1 ? "" : "s")"]
+            + (goals.isEmpty ? [] : ["\(goals.count) for your goals"])
+            + ["\(priorities) \(priorities == 1 ? "priority" : "priorities")"]
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("\(basics) basic\(basics == 1 ? "" : "s") and \(priorities) \(priorities == 1 ? "priority" : "priorities")")
+                Text(parts.formatted(.list(type: .and)))
                     .font(.display(18))
                 Text(note(ready))
                     .font(.system(size: 13))

@@ -24,6 +24,15 @@ struct RiteDetailView: View {
             }
             Text(guide.why).font(.system(size: 13)).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
             effects
+            if let task = store.activeTask(forRite: rite.id) {
+                section("Counts for") {
+                    HStack {
+                        Text("\(task.goal.name), \(store.weekLine(task.step))").fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 4)
+                        WeekDots(step: task.step)
+                    }
+                }
+            }
             section(rite.negative ? "How to recover" : "How to do it") {
                 ForEach(Array(guide.steps.enumerated()), id: \.offset) { index, step in
                     HStack(alignment: .firstTextBaseline, spacing: 10) {

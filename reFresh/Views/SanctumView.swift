@@ -119,25 +119,34 @@ struct SanctumView: View {
 
     @ViewBuilder
     private func guidedDay(_ log: DailyLog, _ plan: DayPlan, _ stats: PlayerStatsSnapshot) -> some View {
-        let step = DayGuide.step(log: log, phase: store.activePhase, hour: context.hour, essentials: store.essentials) ?? .complete
+        let step = DayGuide.step(log: log, phase: store.activePhase, hour: context.hour, essentials: store.essentials, goals: store.goalTasks(in: plan)) ?? .complete
         let current = currentRite(step)
-        PlanPanel(log: log, plan: plan, current: current?.id, focused: $focused, hovered: $hovered, onToggle: toggle) {
+        let currentGoal: GoalTask? = if case let .goal(task) = step, store.session == nil { task } else { nil }
+        PlanPanel(log: log, plan: plan, current: currentGoal?.id ?? current?.id, focused: $focused, hovered: $hovered, onToggle: toggle, onToggleGoal: toggle) {
             hovered = nil
             draft = PlanDraft(log: log, context: context)
         }
         .frame(width: 300)
         center {
             figure(stats, deltas(log), caption(stats))
-            NowCard(log: log, step: step, hovered: $hovered, onToggle: toggle, onFinishSession: finishSession, onEditPlan: {
+            NowCard(log: log, step: step, hovered: $hovered, onToggle: toggle, onToggleGoal: toggle, onFinishSession: finishSession, onEditPlan: {
                 draft = PlanDraft(log: log, context: context)
             }, onShow: { focused = $0.id })
         }
         VStack(spacing: 14) {
             ScrollView {
-                if let rite = focused.flatMap(RiteCatalog.rite) ?? current {
+                if let task = store.goalTask(focused) ?? (focused == nil ? currentGoal : nil) {
                     VStack(alignment: .leading, spacing: 12) {
-                        if focused != nil, let current, current.id != focused {
-                            GuideButton(title: "Back to \(current.title)", symbol: "chevron.left", role: .quiet) { focused = nil }
+                        if focused != nil, let title = currentGoal?.title ?? current?.title, focused != currentGoal?.id {
+                            GuideButton(title: "Back to \(title)", symbol: "chevron.left", role: .quiet) { focused = nil }
+                        }
+                        GoalTaskDetail(task: task, log: log, onToggle: toggle).id(task.id)
+                    }
+                    .padding(6)
+                } else if let rite = focused.flatMap(RiteCatalog.rite) ?? current {
+                    VStack(alignment: .leading, spacing: 12) {
+                        if focused != nil, let title = currentGoal?.title ?? current?.title, current?.id != focused {
+                            GuideButton(title: "Back to \(title)", symbol: "chevron.left", role: .quiet) { focused = nil }
                         }
                         RiteDetailView(rite: rite, log: log, isToday: true, onToggle: toggle)
                     }
@@ -225,6 +234,7 @@ struct SanctumView: View {
                         TierHeader(title: "Daily basics", count: "\(store.basics.filter { completed.contains($0.id) }.count) of \(store.basics.count)") { BasicsMenu() }
                         BasicsGrid(rites: store.basics, completed: completed, hovered: $hovered, onToggle: toggle)
                     }
+                    GoalStepList(log: log, onToggle: toggle)
                     group("Day", .day, completed)
                 }
             }
@@ -274,11 +284,28 @@ struct SanctumView: View {
         if let landed { return landed.message }
         if let hovered, let rite = RiteCatalog.rite(id: hovered) { return comboHint(rite) ?? rite.detail }
         if stats.rest { return stats.readinessHint }
-        return "\(stats.readinessHint), \(stats.countedRites) of \(stats.targetRites) \(stats.planned ? "planned " : "")rites"
+        if let task = store.goalTask(hovered) { return "For \(task.goal.name). \(store.weekLine(task.step))" }
+        return "\(stats.readinessHint), \(stats.countedRites) of \(stats.targetRites) \(stats.planned ? "planned" : "rites")"
     }
 
     private func comboHint(_ rite: Rite) -> String? {
         Combo.finished(by: rite.id, Set(log.completedHabitIds)).map { "Finishes the \($0.title) combo" }
+    }
+
+    private var fullDayMessage: String {
+        log.activePlan == nil ? "Full day. All \(DailyProgress.target(log)) rites kept." : "Full day. Everything you planned is done."
+    }
+
+    private func toggle(_ task: GoalTask) {
+        if let rite = task.step.rite, !log.goalStepIds.contains(task.id) { toggle(rite); return }
+        let before = log
+        let completing = !task.step.isDone(in: before)
+        store.toggleGoalStep(task.step)
+        hovered = nil
+        if focused == task.id { focused = nil }
+        let finishesDay = completing && !DailyProgress.isFullDay(before) && DailyProgress.isFullDay(log)
+        landed = Landed(message: finishesDay ? fullDayMessage : "\(task.title), \(completing ? "done" : "undone"). \(store.weekLine(task.step))", deltas: [:])
+        surge = finishesDay ? Surge(start: Date(), stats: Set(Stat.allCases), negative: false) : nil
     }
 
     private func toggle(_ rite: Rite) {
@@ -292,12 +319,13 @@ struct SanctumView: View {
             ? (completing ? "\(rite.title). The fog thickens." : "\(rite.title) cleared")
             : (completing ? "\(rite.title), kept" : "\(rite.title), undone")
         if focused == rite.id { focused = nil }
-        landed = Landed(message: message, deltas: change)
+        let served = completing ? store.activeTask(forRite: rite.id) : nil
+        landed = Landed(message: message + (served.map { ". \($0.goal.name), \(store.weekLine($0.step))" } ?? ""), deltas: change)
         guard completing, !before.rest else { surge = nil; return }
         let finishesDay = !DailyProgress.isFullDay(before) && DailyProgress.isFullDay(log)
         if finishesDay {
             // The one rite that completes the day lights the whole body.
-            landed?.message = "Full day. All \(DailyProgress.target(log)) \(log.activePlan == nil ? "" : "planned ")rites kept."
+            landed?.message = fullDayMessage
         }
         surge = Surge(
             start: Date(),

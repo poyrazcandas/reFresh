@@ -10,6 +10,8 @@ A native macOS daily planner, evolved from [simply](https://github.com/poyrazcan
 
 Then it shows the next rite with a reason, steps to walk through where they help, and an easy version for rough days. "All rites" (⌘L) brings back the full lists.
 
+**Goals** is where you write down what you are working toward, short, medium or long range. A goal has a reason, milestones, a few weekly steps, dated notes and one number to follow. Up to three goals are active and the rest wait under Later. Your daily plan offers up to two steps that are still due this week, under "For your goals".
+
 The figure is the readout: each stat is labelled at the part of the body it lights (Focus in the brain, Energy at the heart, Discipline down the spine, Calm in the gut, Social in the arms, Body in the legs, Brain Fog around the head). Hover a rite to preview what it changes, click to keep it.
 
 **Combos** are three related things kept on one day, such as a shower, teeth and face for "Squeaky clean". Each of the nine lights the body in its own way when it lands and leaves a quiet trace for the rest of the day. Three on one day make the whole body radiant. The line under the figure shows what has landed and what is one step away. They are a bonus and never change the score.
@@ -22,23 +24,25 @@ The figure is the readout: each stat is labelled at the part of the body it ligh
 
 - Morning rites open 05:00–11:59, day 12:00–19:59, night 20:00–04:59. Day rites are always visible, and Morning / Day / Night override the clock.
 - A day ends at 05:00, not midnight, so a night rite checked at 01:00 counts for the evening it belongs to.
-- With a plan, Day Readiness is the share of your basics and priorities you kept. Without one, it is 100% at 15 rites: 5 morning, 5 day and 5 night. Extra rites still raise the other stats.
+- With a plan, Day Readiness is the share of your basics, goal steps and priorities you kept. Without one, it is 100% at 15 rites: 5 morning, 5 day and 5 night. Extra rites still raise the other stats.
+- Goal steps have weekly targets, Monday to Sunday, instead of daily ones. A step marked as hard on the body is never offered the day after another hard one, on a rough day or in the evening.
+- A goal step can be the same as a rite. Then ticking the rite counts for the goal, and there is nothing to tick twice. Other steps count toward the day but do not change the body stats.
 - "Not today" stops suggesting a rite but leaves it open, so skipping never raises the score.
 - Every rite belongs to a block (morning, day, night) and a category inside it. In the full lists the categories start folded and still show what is planned or done.
 - Activities that need gear or a venue are only suggested by themselves once you have done them. You can always add them.
 - Combos are worked out from what is ticked, so nothing extra is saved. They live in `Models/Combo.swift` and are drawn in `Views/ComboEffects.swift`.
-- The suggestion rules live in `Models/DayPlan.swift`. Rites and their texts are in `Models/RiteCatalog.swift`, `Models/RiteGuide.swift` and `Models/MoreRites.swift`. Nothing leaves your Mac.
+- The suggestion rules live in `Models/DayPlan.swift`, and the weekly goal rules in `Models/Goal.swift`. Rites and their texts are in `Models/RiteCatalog.swift`, `Models/RiteGuide.swift` and `Models/MoreRites.swift`. Nothing leaves your Mac.
 - Weather marks are negative. Rest days never break a streak.
 
 ## Shortcuts
 
 | Keys | Action |
 | --- | --- |
-| ⌘1 ⌘2 ⌘3 | Sanctum, Codex, Insights |
+| ⌘1 ⌘2 ⌘3 ⌘4 | Sanctum, Goals, Codex, Insights |
 | ⌘[ ⌘] ⌘T | Previous day, next day, today |
 | ⇧⌘M ⇧⌘D ⇧⌘N ⇧⌘A | Morning, day, night, follow the clock |
 | ⌘L | Switch between the guided day and all rites |
-| ⌘Z ⇧⌘Z | Undo and redo a rite, plan, rating or rest day |
+| ⌘Z ⇧⌘Z | Undo and redo a rite, plan, rating, rest day or goal change |
 | ⇧⌘E | Export tracker.json |
 
 ## Running it

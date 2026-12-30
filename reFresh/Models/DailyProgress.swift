@@ -41,12 +41,12 @@ enum DailyProgress {
 
     // MARK: Whole logs, scored by their plan when they have one
 
-    static func target(_ log: DailyLog) -> Int { log.activePlan?.rites.count ?? fullDayTarget }
+    static func target(_ log: DailyLog) -> Int { log.activePlan?.size ?? fullDayTarget }
 
     static func countedRites(_ log: DailyLog) -> Int {
         let completed = Set(log.completedHabitIds)
         guard let plan = log.activePlan else { return countedRites(completedIds: completed) }
-        return plan.rites.filter { completed.contains($0.id) }.count
+        return plan.rites.filter { completed.contains($0.id) }.count + Set(plan.goalStepIds).intersection(log.goalStepIds).count
     }
 
     static func readiness(_ log: DailyLog) -> Int {
@@ -60,7 +60,7 @@ enum DailyProgress {
     /// True when the day holds anything the user put there.
     static func hasEntry(_ log: DailyLog?) -> Bool {
         guard let log else { return false }
-        return log.rest || log.rating != nil || log.plan != nil || !log.completedHabitIds.isEmpty
+        return log.rest || log.rating != nil || log.plan != nil || !log.completedHabitIds.isEmpty || !log.goalStepIds.isEmpty
             || !log.highlight.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             || !log.nextDayPlan.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }

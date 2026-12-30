@@ -46,11 +46,13 @@ struct DailyLog: Identifiable, Codable, Hashable {
     var rest: Bool
     var nextDayPlan: String
     var plan: DayPlan?
+    /// Goal steps done on this day. Steps that are a rite are saved as the rite.
+    var goalStepIds: [String]
 
     var id: String { date }
 
     enum CodingKeys: String, CodingKey {
-        case date, completedHabitIds, highlight, rating, fullTime, rest, nextDayPlan, plan
+        case date, completedHabitIds, highlight, rating, fullTime, rest, nextDayPlan, plan, goalStepIds
     }
 
     init(
@@ -61,7 +63,8 @@ struct DailyLog: Identifiable, Codable, Hashable {
         fullTime: Bool? = true,
         rest: Bool = false,
         nextDayPlan: String = "",
-        plan: DayPlan? = nil
+        plan: DayPlan? = nil,
+        goalStepIds: [String] = []
     ) {
         self.date = date
         self.completedHabitIds = completedHabitIds
@@ -71,6 +74,7 @@ struct DailyLog: Identifiable, Codable, Hashable {
         self.rest = rest
         self.nextDayPlan = nextDayPlan
         self.plan = plan
+        self.goalStepIds = goalStepIds
     }
 
     init(from decoder: Decoder) throws {
@@ -88,6 +92,7 @@ struct DailyLog: Identifiable, Codable, Hashable {
         nextDayPlan = try c.decodeIfPresent(String.self, forKey: .nextDayPlan) ?? ""
         // A plan this build cannot read must not make the whole tracker unreadable.
         plan = try? c.decodeIfPresent(DayPlan.self, forKey: .plan)
+        goalStepIds = try c.decodeIfPresent([String].self, forKey: .goalStepIds) ?? []
     }
 
     static let `default` = DailyLog(date: "", completedHabitIds: [], highlight: "", rating: nil, fullTime: true)
@@ -173,6 +178,7 @@ struct TrackerData: Codable, Hashable {
     var calendarSources: [CalendarSource]
     /// The daily basics the user chose. Nil means the default set.
     var essentialIds: [String]?
+    var goals: [Goal]
 
     static let empty = TrackerData(
         habits: [],
@@ -183,7 +189,7 @@ struct TrackerData: Codable, Hashable {
     )
 
     enum CodingKeys: String, CodingKey {
-        case habits, logs, todos, todoTags, calendarSources, essentialIds
+        case habits, logs, todos, todoTags, calendarSources, essentialIds, goals
     }
 
     init(
@@ -192,7 +198,8 @@ struct TrackerData: Codable, Hashable {
         todos: [TodoItem],
         todoTags: [TodoTag],
         calendarSources: [CalendarSource],
-        essentialIds: [String]? = nil
+        essentialIds: [String]? = nil,
+        goals: [Goal] = []
     ) {
         self.habits = habits
         self.logs = logs
@@ -200,6 +207,7 @@ struct TrackerData: Codable, Hashable {
         self.todoTags = todoTags
         self.calendarSources = calendarSources
         self.essentialIds = essentialIds
+        self.goals = goals
     }
 
     init(from decoder: Decoder) throws {
@@ -210,6 +218,8 @@ struct TrackerData: Codable, Hashable {
         todoTags = try c.decodeIfPresent([TodoTag].self, forKey: .todoTags) ?? []
         calendarSources = try c.decodeIfPresent([CalendarSource].self, forKey: .calendarSources) ?? []
         essentialIds = try? c.decodeIfPresent([String].self, forKey: .essentialIds)
+        // Not `try?`: goals are the user's own writing, so an unreadable list must keep the file, not empty it.
+        goals = try c.decodeIfPresent([Goal].self, forKey: .goals) ?? []
     }
 }
 

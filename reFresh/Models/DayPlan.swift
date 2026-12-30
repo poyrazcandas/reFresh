@@ -21,6 +21,8 @@ struct DayPlan: Codable, Hashable {
     var bonusIds: [String] = []
     /// "Not today": no longer suggested, but still counted as open.
     var setAsideIds: [String] = []
+    /// Steps toward a goal that count today. Steps that are a rite are in `riteIds`.
+    var goalStepIds: [String] = []
 
     static let minimumRites = 1
 
@@ -33,6 +35,9 @@ struct DayPlan: Codable, Hashable {
         let ids = Set(bonusIds).subtracting(riteIds)
         return RiteCatalog.rites.filter { ids.contains($0.id) && !$0.negative }
     }
+
+    /// How many things make the day full. Goals deleted later still count, so old scores hold.
+    var size: Int { rites.count + Set(goalStepIds).count }
 
     /// A day that calls for the easy versions.
     var gentle: Bool { sleep.rawValue + energy.rawValue <= 1 }
@@ -61,13 +66,14 @@ extension DayPlan {
         riteIds = try c.decode([String].self, forKey: .riteIds)
         bonusIds = try c.decodeIfPresent([String].self, forKey: .bonusIds) ?? []
         setAsideIds = try c.decodeIfPresent([String].self, forKey: .setAsideIds) ?? []
+        goalStepIds = try c.decodeIfPresent([String].self, forKey: .goalStepIds) ?? []
     }
 }
 
 extension DailyLog {
     /// The plan this day is scored by, if it still names rites that exist.
     var activePlan: DayPlan? {
-        guard let plan, !plan.rites.isEmpty else { return nil }
+        guard let plan, plan.size > 0 else { return nil }
         return plan
     }
 }
@@ -84,11 +90,17 @@ enum PlanMaker {
         /// Everything ever kept.
         var known: Set<String> = []
         var essentials: Set<String> = Set(RiteCatalog.defaultEssentials)
+        /// Goal steps still owed this week, the most pressing first.
+        var goalsDue: [GoalTask] = []
+        /// Goal steps already done today.
+        var goalsDone: [GoalTask] = []
     }
 
     struct Suggestion: Equatable {
         var rites: [String]
         var bonus: [String]
+        /// Goal steps that are not rites. The ones that are rites are in `rites`.
+        var goalSteps: [String] = []
     }
 
     /// How many priorities to suggest on top of the basics. Generous on purpose, and more with
@@ -128,6 +140,14 @@ enum PlanMaker {
         var chosen = Set(positive.filter {
             context.completed.contains($0.id) || (context.essentials.contains($0.id) && isOpen($0, context))
         }.map(\.id))
+        // Steps toward a goal come before ordinary priorities. A basic is in the day anyway.
+        let owed = context.goalsDue.filter { task in
+            task.step.rite.map { !chosen.contains($0.id) && isOpen($0, context) && !($0.guide.effort == .hard && answers.gentle) } ?? true
+        }
+        let served = context.goalsDone.filter { !($0.step.riteId.map(context.essentials.contains) ?? false) }.count
+        let goals = context.goalsDone + GoalGuide.pick(owed, limit: max(0, GoalGuide.perDay - served), gentle: answers.gentle, hour: context.hour)
+        chosen.formUnion(goals.compactMap(\.step.riteId))
+        let goalWorkout = goals.contains { $0.step.riteId == nil && $0.step.needsRest }
         var priorities = positive.filter { chosen.contains($0.id) && !context.essentials.contains($0.id) }
         // A long list must not fall back on things that need gear or that a rough day cannot carry.
         var pool = positive.filter {
@@ -139,7 +159,7 @@ enum PlanMaker {
             // With several aims, each pick serves the one that has got the least so far.
             let served = answers.aims.map { aim in (picked + earlier).map { gain($0, aim) }.reduce(0, +) }
             let next = served.min().flatMap { served.firstIndex(of: $0) }.map { [answers.aims[$0]] } ?? []
-            return highestFirst(open.filter { !clashes($0, with: chosen, answers) }) { rite in
+            return highestFirst(open.filter { !clashes($0, with: chosen, answers, goalWorkout: goalWorkout) }) { rite in
                 // Each further rite of one kind or block is worth less, so a short list stays varied.
                 let sameKind = picked.filter { $0.category == rite.category }.count
                 let sameBlock = picked.filter { $0.slot == rite.slot }.count
@@ -163,7 +183,11 @@ enum PlanMaker {
             bonus.append(rite); pool.removeAll { $0.id == rite.id }
         }
         let extra = Set(bonus.map(\.id))
-        return Suggestion(rites: positive.map(\.id).filter(chosen.contains), bonus: positive.map(\.id).filter(extra.contains))
+        return Suggestion(
+            rites: positive.map(\.id).filter(chosen.contains),
+            bonus: positive.map(\.id).filter(extra.contains),
+            goalSteps: goals.filter { $0.step.riteId == nil }.map(\.id)
+        )
     }
 
     /// Other priorities that would fit now, the same kind first.
@@ -192,10 +216,11 @@ enum PlanMaker {
     }
 
     /// One workout and one sit is plenty, unless the day is meant for sports.
-    private static func clashes(_ rite: Rite, with chosen: Set<String>, _ plan: DayPlan) -> Bool {
+    private static func clashes(_ rite: Rite, with chosen: Set<String>, _ plan: DayPlan, goalWorkout: Bool = false) -> Bool {
         guard let kind = rite.guide.kind else { return false }
         let limit = kind == .workout && plan.include.contains(.movement) && !plan.gentle ? 2 : 1
-        return RiteCatalog.rites.filter { $0.id != rite.id && chosen.contains($0.id) && $0.guide.kind == kind }.count >= limit
+        let taken = RiteCatalog.rites.filter { $0.id != rite.id && chosen.contains($0.id) && $0.guide.kind == kind }.count
+        return taken + (kind == .workout && goalWorkout ? 1 : 0) >= limit
     }
 
     /// What a rite does for a stat, counted up when it is good.
@@ -231,6 +256,7 @@ private func highestFirst(_ rites: [Rite], by score: (Rite) -> Double) -> [Rite]
 enum DayGuide {
     enum Step: Equatable {
         case next(Rite, reason: String)
+        case goal(GoalTask)
         /// Everything for now is done; the next block opens later.
         case waiting(DayPhase)
         /// The rest was put off with "Not today".
@@ -240,17 +266,31 @@ enum DayGuide {
         case complete
     }
 
-    static func step(log: DailyLog, phase: DayPhase, hour: Int, essentials: Set<String> = Set(RiteCatalog.defaultEssentials)) -> Step? {
+    /// `goals` are the goal steps in today's plan.
+    static func step(log: DailyLog, phase: DayPhase, hour: Int, essentials: Set<String> = Set(RiteCatalog.defaultEssentials), goals: [GoalTask] = []) -> Step? {
         guard let plan = log.activePlan else { return nil }
-        if let rite = queue(log: log, phase: phase, hour: hour, essentials: essentials).first {
+        let openGoals = goals.filter { !$0.step.isDone(in: log) }
+        let rite = queue(log: log, phase: phase, hour: hour, essentials: essentials).first
+        if let task = openGoals.first(where: { !plan.setAsideIds.contains($0.id) && GoalGuide.fits($0, hour: hour) }), goalsFirst(rite, phase, essentials) {
+            return .goal(task)
+        }
+        if let rite {
             return .next(rite, reason: essentials.contains(rite.id) ? "One of your daily basics. \(rite.detail)" : reason(rite, log: log, hour: hour))
         }
         let done = Set(log.completedHabitIds)
         let open = plan.rites.filter { !done.contains($0.id) }
-        if open.isEmpty { return .complete }
-        let waiting = open.filter { !plan.setAsideIds.contains($0.id) }
-        if waiting.isEmpty { return .setAside(open.count) }
+        let left = open.map(\.id) + openGoals.map(\.id)
+        if left.isEmpty { return .complete }
+        let waiting = left.filter { !plan.setAsideIds.contains($0) }
+        if waiting.isEmpty { return .setAside(left.count) }
         return phase == .night ? .closed(waiting.count) : .waiting(.night)
+    }
+
+    /// Goal steps wait for the morning and the basics, then go ahead of the other priorities.
+    private static func goalsFirst(_ rite: Rite?, _ phase: DayPhase, _ essentials: Set<String>) -> Bool {
+        guard let rite else { return true }
+        if phase == .morning && rite.slot == .morning { return false }
+        return !essentials.contains(rite.id) || rite.guide.allDay || rite.guide.closesDay
     }
 
     /// Open planned rites that make sense now: basics first, then priorities.

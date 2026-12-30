@@ -17,9 +17,10 @@ final class RoutineTests: XCTestCase {
 
     func testStandardRoutinesNameRealRites() {
         let all = Routines.standard.all
-        XCTAssertEqual(all.count, 10)
-        XCTAssertEqual(Set(all).count, 10)
-        XCTAssertEqual(all.compactMap(RiteCatalog.rite).filter { !$0.negative }.count, 10)
+        XCTAssertEqual(all.count, 11)
+        XCTAssertEqual(Set(all).count, 11)
+        XCTAssertEqual(Routines.standard.night.suffix(2), ["rite.plan", "rite.bedontime"])
+        XCTAssertEqual(all.compactMap(RiteCatalog.rite).filter { !$0.negative }.count, 11)
         XCTAssertTrue(WeeklyTarget.standard.allSatisfy { $0.rite != nil })
     }
 
@@ -139,11 +140,11 @@ final class RoutineStoreTests: XCTestCase {
 
     func testTheFirstTickSettlesThePlanButOldDaysKeepTheirs() async throws {
         let store = try await openStore()
-        XCTAssertEqual(store.displayLog(for: store.todayKey).activePlan?.size, 10)
+        XCTAssertEqual(store.displayLog(for: store.todayKey).activePlan?.size, 11)
         XCTAssertNil(store.log(for: store.todayKey).plan, "Looking at the day saves nothing")
         store.completeRoutine(.morning)
         XCTAssertEqual(store.log(for: store.todayKey).plan?.automatic, true)
-        XCTAssertEqual(DailyProgress.readiness(store.displayLog(for: store.todayKey)), 20)
+        XCTAssertEqual(DailyProgress.readiness(store.displayLog(for: store.todayKey)), 18)
         store.completeRoutine(.night, dateKey: DateKeys.addDays(store.todayKey, -1))
         XCTAssertNotNil(store.log(for: DateKeys.addDays(store.todayKey, -1)).plan)
         store.toggleHabit("rite.walk", dateKey: "2026-05-24")
@@ -154,13 +155,13 @@ final class RoutineStoreTests: XCTestCase {
         let store = try await openStore()
         store.completeRoutine(.morning)
         store.setEssential("rite.shower", false)
-        store.setEssential("rite.plan", true, in: .night)
+        store.setEssential("rite.readbed", true, in: .night)
         store.setWeekly([WeeklyTarget(riteId: "rite.basketball", times: 3)])
         store.setSleep(SleepWindow(bed: 30, wake: 480, coffeeGap: 8))
         store.setAutomatic("rite.meal", true)
         let plan = try XCTUnwrap(store.log(for: store.todayKey).plan)
         XCTAssertFalse(plan.riteIds.contains("rite.shower"))
-        XCTAssertTrue(plan.riteIds.contains("rite.plan"))
+        XCTAssertTrue(plan.riteIds.contains("rite.readbed"))
         store.flushBeforeQuit()
         let again = try await openStore()
         XCTAssertEqual(again.routines, store.routines)

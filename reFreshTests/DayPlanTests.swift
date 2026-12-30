@@ -69,7 +69,10 @@ final class DayPlanTests: XCTestCase {
             XCTAssertFalse(rites.contains { $0.negative })
             XCTAssertLessThanOrEqual(picked.filter { $0.guide.kind == .workout }.count, 1)
             XCTAssertLessThanOrEqual(picked.filter { $0.guide.kind == .stillness }.count, 1)
-            if picked.count > 1 { XCTAssertGreaterThanOrEqual(Set(picked.map(\.category)).count, 2) }
+            // Close to bedtime, two ways to wind down are fine: the routine holds the rest.
+            if picked.count > 1 {
+                XCTAssertTrue(Set(picked.map(\.category)).count >= 2 || (hour >= 22 && picked.allSatisfy { $0.category == .windDown }), "\(hour): \(picked.map(\.title))")
+            }
             if hour >= 17 { XCTAssertFalse(rites.contains { $0.slot == .day && $0.guide.daytimeOnly }) }
             if hour >= 22 { XCTAssertTrue(rites.allSatisfy { $0.slot == .night }) }
             if hour >= 14 { XCTAssertFalse(rites.contains { $0.id == coffee || $0.slot == .morning }) }

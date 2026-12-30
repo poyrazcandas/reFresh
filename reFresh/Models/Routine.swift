@@ -21,6 +21,7 @@ struct Routines: Codable, Hashable {
             "rite.shower",
             "0c5e7b00-a1fc-4c88-a2bf-33e5815bc21b", // Night brush + floss
             "531d825c-f7fe-4b5d-ae63-9b6f2a604f2e", // Face wash + lip protection
+            "rite.plan",
             "rite.bedontime",
         ]
     )

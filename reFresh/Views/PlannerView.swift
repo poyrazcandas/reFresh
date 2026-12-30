@@ -10,7 +10,7 @@ struct PlanDraft: Equatable {
     let isEdit: Bool
 
     init(log: DailyLog, context: PlanMaker.Context) {
-        if let existing = log.activePlan {
+        if let existing = log.activePlan, !existing.automatic {
             plan = existing
             isEdit = true
         } else {
@@ -49,11 +49,6 @@ struct PlanDraft: Equatable {
         if isIn { plan.goalStepIds.append(id) } else { plan.setAsideIds.removeAll { $0 == id } }
     }
 
-    /// Something ticked while planning joins the day; unticked, it leaves again if its time has passed.
-    mutating func setDone(_ rite: Rite, _ done: Bool, context: PlanMaker.Context) {
-        if done || PlanMaker.isOpen(rite, context) { place(rite.id, .priority) } else { place(rite.id, .out) }
-    }
-
     private mutating func place(_ id: String, _ level: Level) {
         plan.riteIds.removeAll { $0 == id }
         plan.bonusIds.removeAll { $0 == id }
@@ -79,7 +74,6 @@ struct PlannerQuestions: View {
     @EnvironmentObject private var store: TrackerStore
     @Binding var draft: PlanDraft
     var context: PlanMaker.Context
-    @Binding var hovered: String?
     @AppStorage("showsPlanOptions") private var showsOptions = false
 
     var body: some View {
@@ -92,18 +86,6 @@ struct PlannerQuestions: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Text("From the night before").font(.system(size: 12)).foregroundStyle(AppTheme.mutedText)
                             Text(note).font(.system(size: 14, weight: .medium)).fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                    let past = store.basics.filter { $0.slot != .night || context.phase == .night }
-                    if !past.isEmpty {
-                        question("Which basics are already done?") {
-                            BasicsGrid(rites: past, completed: context.completed, hovered: $hovered) { rite in
-                                let done = !context.completed.contains(rite.id)
-                                var next = draft
-                                store.toggleHabit(rite.id)
-                                next.setDone(rite, done, context: context)
-                                draft = next
-                            }
                         }
                     }
                     question("How did you sleep?") {
@@ -162,7 +144,7 @@ struct PlannerQuestions: View {
     private var title: String {
         if draft.isEdit { return "Edit today's plan" }
         switch context.phase {
-        case .morning: return "Plan your day"
+        case .morning: return "Plan more for today"
         case .day: return "Plan the rest of today"
         case .night: return "Plan your evening"
         }
@@ -211,8 +193,8 @@ struct PlannerPreview: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 VStack(alignment: .leading, spacing: 4) {
-                    TierHeader(title: "Daily basics", count: "\(basics.count)") { BasicsMenu() }
-                    Text(basics.isEmpty ? "None left for today." : basics.map(\.shortTitle).joined(separator: ", "))
+                    TierHeader(title: "Your routines", count: "\(basics.count)") { BasicsMenu() }
+                    Text(basics.isEmpty ? "No routine steps yet." : basics.map(\.shortTitle).joined(separator: ", "))
                         .font(.system(size: 13))
                         .foregroundStyle(AppTheme.mutedText)
                         .lineSpacing(2)
@@ -374,7 +356,7 @@ struct PlannerSummary: View {
         let pursuits = store.pursuitTasks(forDay: draft.plan)
         let priorities = rites.count - basics - Set(pursuits.compactMap(\.step.riteId)).count
         let ready = draft.plan.size >= DayPlan.minimumRites
-        let parts = ["\(basics) basic\(basics == 1 ? "" : "s")"]
+        let parts = ["\(basics) routine step\(basics == 1 ? "" : "s")"]
             + (pursuits.isEmpty ? [] : ["\(pursuits.count) for your pursuits"])
             + ["\(priorities) \(priorities == 1 ? "priority" : "priorities")"]
         VStack(alignment: .leading, spacing: 14) {
@@ -391,7 +373,7 @@ struct PlannerSummary: View {
                     .disabled(!ready)
                     .opacity(ready ? 1 : 0.4)
                 Spacer()
-                GuideButton(title: draft.isEdit ? "Cancel" : "Skip, show all rites", role: .quiet, action: onCancel)
+                GuideButton(title: "Cancel", role: .quiet, action: onCancel)
             }
         }
         .frame(maxWidth: .infinity, minHeight: 118, alignment: .topLeading)

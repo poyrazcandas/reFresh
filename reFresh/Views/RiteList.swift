@@ -46,7 +46,7 @@ struct RiteGroup: View {
     }
 
     private func rows(_ rites: [Rite], _ category: RiteCategory) -> some View {
-        let planned = Set(store.log(for: store.selectedDateKey).activePlan?.riteIds ?? [])
+        let planned = Set(store.displayLog(for: store.selectedDateKey).activePlan?.riteIds ?? [])
         let visible = isFolded(category)
             ? rites.filter { !store.essentials.contains($0.id) && (completed.contains($0.id) || planned.contains($0.id)) }
             : rites
@@ -88,7 +88,7 @@ struct RiteGroup: View {
             Text(marks == 0 ? "Clear" : "\(marks) marked")
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(marks == 0 ? AppTheme.mutedText : AppTheme.magenta)
-        } else if let plan = store.log(for: store.selectedDateKey).activePlan {
+        } else if let plan = store.displayLog(for: store.selectedDateKey).activePlan {
             let planned = plan.rites.filter { $0.slot == slot }
             let done = planned.filter { completed.contains($0.id) }.count
             Text(planned.isEmpty ? "None planned" : "\(done) of \(planned.count) planned")
@@ -116,7 +116,7 @@ private struct RiteRow: View {
     @State private var showsDetail = false
 
     private var accent: Color { rite.negative ? AppTheme.magenta : AppTheme.cyan }
-    private var inPlan: Bool { store.log(for: store.selectedDateKey).activePlan?.riteIds.contains(rite.id) == true }
+    private var inPlan: Bool { store.displayLog(for: store.selectedDateKey).activePlan?.riteIds.contains(rite.id) == true }
 
     // Two buttons side by side, so asking about a rite can never tick it.
     var body: some View {

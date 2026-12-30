@@ -236,7 +236,7 @@ private struct PursuitSteps: View {
     @State private var opened: String?
 
     var body: some View {
-        PursuitSection(title: "This week", detail: pursuit.steps.isEmpty ? "What do you do for it each week? Your daily plan offers these until the week's target is met." : nil) {
+        PursuitSection(title: "This week", detail: pursuit.steps.isEmpty ? "What do you do for it each week? Your day shows these until the week's target is met." : nil) {
             ForEach(pursuit.steps) { step in
                 VStack(alignment: .leading, spacing: 8) {
                     summary(step)
@@ -355,7 +355,7 @@ private struct PursuitSteps: View {
             HStack(spacing: 8) {
                 if store.isInTodaysPlan(step) {
                     Text("In today's plan").font(.system(size: 13)).foregroundStyle(AppTheme.mutedText)
-                } else if pursuit.status == .active, store.log(for: store.todayKey).activePlan != nil {
+                } else if pursuit.status == .active, store.displayLog(for: store.todayKey).activePlan != nil {
                     GuideButton(title: "Add to today", symbol: "plus") { store.addToToday(step) }
                 }
                 Spacer()

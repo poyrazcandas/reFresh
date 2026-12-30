@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 
 @MainActor
 final class TrackerStore: ObservableObject {
-    @Published private(set) var data: TrackerData = .empty
+    @Published private(set) var data: TrackerData = .empty { didSet { strengthCache = nil } }
     @Published var selectedTab: AppTab = .daily
     @Published var selectedDateKey: String = DateKeys.currentDayKey()
     @Published var todayKey: String = DateKeys.currentDayKey()
@@ -13,9 +13,12 @@ final class TrackerStore: ObservableObject {
     @Published var storageWarning: String?
     @Published var loaded = false
     @Published var todoNavigateDateKey: String?
-    @Published var now: Date = Date()
+    @Published var now: Date = DateKeys.now
     @Published var phaseOverride: DayPhase?
-    /// Off shows the guided day, on shows every rite.
+    /// The optional planner, and the sheet for routines, weekly targets and sleep.
+    @Published var planning = false
+    @Published var showsSetup = false
+    /// Off shows the simple day, on shows every rite.
     @Published var showsAllRites = false
     /// The pursuit open in the Pursuits tab.
     @Published var openPursuitId: String?
@@ -24,6 +27,7 @@ final class TrackerStore: ObservableObject {
     /// The main window's undo manager, so checks, ratings and rest days answer to ⌘Z.
     weak var undoManager: UndoManager?
 
+    private var strengthCache: (day: String, values: [String: HabitStrength])?
     private let ioQueue = DispatchQueue(label: "refresh.tracker.io")
     private var highlightWorkItem: DispatchWorkItem?
     private var rolloverTimer: Timer?
@@ -58,9 +62,12 @@ final class TrackerStore: ObservableObject {
     var habits: [Habit] { RiteCatalog.habits }
     var autoPhase: DayPhase { DayPhase.automatic(at: now) }
     var activePhase: DayPhase { phaseOverride ?? autoPhase }
-    var essentials: Set<String> { Set(data.essentialIds ?? RiteCatalog.defaultEssentials) }
-    /// The daily basics in the order of the day.
-    var basics: [Rite] { let ids = essentials; return RiteCatalog.rites.filter { ids.contains($0.id) && !$0.negative } }
+    var routines: Routines { data.routines ?? data.essentialIds.map(Routines.init(basics:)) ?? .standard }
+    var essentials: Set<String> { Set(routines.all) }
+    /// Every routine step in the order of the day.
+    var basics: [Rite] { let routines = routines; return DayPhase.allCases.flatMap(routines.steps) }
+    var weekly: [WeeklyTarget] { data.weekly ?? WeeklyTarget.standard }
+    var sleep: SleepWindow { data.sleep ?? SleepWindow() }
     var logs: [String: DailyLog] { data.logs }
     var pursuits: [Pursuit] { data.pursuits }
     var todos: [TodoItem] { data.todos }
@@ -79,6 +86,7 @@ final class TrackerStore: ObservableObject {
             log.rating = DailyLog.clampRating(rating)
         }
         log.fullTime = DateKeys.isFullTimeDay(dateKey)
+        if dateKey == todayKey, plansItself(dateKey) { log.plan = automaticPlan(for: dateKey) }
         return log
     }
 
@@ -154,34 +162,125 @@ final class TrackerStore: ObservableObject {
         registerUndo("Plan Change", on: key) { $0.setPlan(previous, dateKey: key) }
     }
 
-    /// Adds or drops a daily basic, and moves it in today's plan to match.
-    func setEssential(_ id: String, _ isOn: Bool) {
-        guard let rite = RiteCatalog.rite(id: id), !rite.negative, essentials.contains(id) != isOn else { return }
-        var ids = essentials
-        if isOn { ids.insert(id) } else { ids.remove(id) }
-        setEssentialIds(RiteCatalog.rites.map(\.id).filter(ids.contains))
+    // MARK: Routines
 
-        let today = log(for: todayKey)
-        guard var plan = today.activePlan else { return }
-        let done = today.completedHabitIds.contains(id)
-        if isOn, done || PlanMaker.isOpen(rite, planContext(for: todayKey)) {
-            plan.bonusIds.removeAll { $0 == id }
-            if !plan.riteIds.contains(id) { plan.riteIds.append(id) }
-        } else if !isOn, !done, plan.riteIds.contains(id), plan.rites.count > DayPlan.minimumRites {
-            plan.riteIds.removeAll { $0 == id }
-            plan.setAsideIds.removeAll { $0 == id }
-            plan.bonusIds.append(id)
-        }
-        setPlan(plan, dateKey: todayKey)
+    /// Ticks everything still open in a routine, as one change and one undo.
+    func completeRoutine(_ phase: DayPhase, dateKey: String? = nil) {
+        let key = dateKey ?? selectedDateKey
+        let done = Set(log(for: key).completedHabitIds)
+        setRites(routines.steps(phase).map(\.id).filter { !done.contains($0) }, done: true, dateKey: key)
     }
 
-    /// Pass nil for the default set.
-    func setEssentialIds(_ ids: [String]?) {
-        let previous = data.essentialIds
-        guard ids != previous else { return }
-        data.essentialIds = ids
+    private func setRites(_ ids: [String], done: Bool, dateKey key: String) {
+        guard !ids.isEmpty else { return }
+        if let session, session.dateKey == key, ids.contains(session.riteId) { endSession() }
+        mutateLog(dateKey: key, immediate: true) { log in
+            log.completedHabitIds.removeAll(where: ids.contains)
+            if done { log.completedHabitIds += ids }
+        }
+        registerUndo("Routine", on: key) { $0.setRites(ids, done: !done, dateKey: key) }
+    }
+
+    /// Adds or drops a routine step.
+    func setEssential(_ id: String, _ isOn: Bool, in phase: DayPhase? = nil) {
+        guard let rite = RiteCatalog.rite(id: id), !rite.negative, essentials.contains(id) != isOn else { return }
+        var next = routines
+        if isOn { next.add(rite, to: phase) } else { next.remove(id) }
+        setRoutines(next)
+    }
+
+    func moveStep(_ id: String, up: Bool) {
+        var next = routines
+        next.move(id, up: up)
+        setRoutines(next)
+    }
+
+    /// Pass nil for the standard routines.
+    func setRoutines(_ next: Routines?) {
+        // Older versions of the app read the plain list.
+        applyRoutines(next, basics: next?.all)
+    }
+
+    private func applyRoutines(_ next: Routines?, basics: [String]?) {
+        let previous = data.routines, previousBasics = data.essentialIds, before = essentials
+        guard next != previous || basics != previousBasics else { return }
+        data.routines = next
+        data.essentialIds = basics
+        let after = essentials
+        // Today follows along. What is done stays counted.
+        if var plan = data.logs[todayKey]?.activePlan {
+            let done = Set(log(for: todayKey).completedHabitIds)
+            plan.riteIds.removeAll { before.contains($0) && !after.contains($0) && !done.contains($0) }
+            plan.riteIds += routines.all.filter { !plan.riteIds.contains($0) }
+            plan.bonusIds.removeAll(where: after.contains)
+            if plan.size >= DayPlan.minimumRites { data.logs[todayKey]?.plan = plan }
+        }
         persist()
-        registerUndo("Basics", on: todayKey) { $0.setEssentialIds(previous) }
+        registerQuietUndo("Routine Change") { $0.applyRoutines(previous, basics: previousBasics) }
+    }
+
+    /// The plan a day gets by itself, so nothing has to be answered first.
+    func automaticPlan(for dateKey: String) -> DayPlan {
+        PlanMaker.automatic(
+            basics: routines.all,
+            due: PursuitGuide.due(pursuits, on: dateKey, logs: data.logs),
+            done: PursuitGuide.tasks(pursuits).filter { $0.step.isDone(in: data.logs[dateKey]) },
+            hour: dateKey == todayKey ? Calendar.current.component(.hour, from: now) : 12, sleep: sleep
+        )
+    }
+
+    /// Only today and last night: older days keep the score they had.
+    private func plansItself(_ dateKey: String) -> Bool {
+        (dateKey == todayKey || dateKey == DateKeys.addDays(todayKey, -1)) && data.logs[dateKey]?.activePlan == nil && !routines.all.isEmpty
+    }
+
+    // MARK: Strength, week and sleep
+
+    /// Every rite ever kept, and how well it holds today.
+    var strengths: [String: HabitStrength] {
+        if let cached = strengthCache, cached.day == todayKey { return cached.values }
+        let values = HabitStrength.all(on: todayKey, logs: data.logs)
+        strengthCache = (todayKey, values)
+        return values
+    }
+
+    var automaticIds: Set<String> { Set(data.automaticIds ?? []) }
+    /// The routine steps still worth attention.
+    var focus: Set<String> { HabitStrength.focus(routines.all, automatic: automaticIds, strengths: strengths) }
+
+    func setAutomatic(_ id: String, _ isOn: Bool) {
+        guard automaticIds.contains(id) != isOn else { return }
+        data.automaticIds = isOn ? (data.automaticIds ?? []) + [id] : (data.automaticIds ?? []).filter { $0 != id }
+        persist()
+        registerQuietUndo("Habit") { $0.setAutomatic(id, !isOn) }
+    }
+
+    /// Days a routine was missed before today, if this is a comeback.
+    func gap(_ phase: DayPhase) -> Int? { HabitStrength.gap(routines[phase], on: todayKey, logs: data.logs) }
+
+    func setWeekly(_ targets: [WeeklyTarget]) {
+        let previous = weekly
+        guard targets != previous else { return }
+        data.weekly = targets
+        persist()
+        registerQuietUndo("Weekly Target") { $0.setWeekly(previous) }
+    }
+
+    /// Days in that week the rite was kept.
+    func weekCount(rite id: String, on dateKey: String) -> Int {
+        PursuitGuide.week(of: dateKey).filter { data.logs[$0]?.completedHabitIds.contains(id) == true }.count
+    }
+
+    func setSleep(_ window: SleepWindow) {
+        guard window != sleep else { return }
+        data.sleep = window
+        scheduleDebouncedSave()
+    }
+
+    /// Minutes after midnight, by the store's clock.
+    var minutesNow: Int {
+        let parts = Calendar.current.dateComponents([.hour, .minute], from: now)
+        return (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
     }
 
     func planContext(for dateKey: String) -> PlanMaker.Context {
@@ -197,7 +296,8 @@ final class TrackerStore: ObservableObject {
             known: Set(data.logs.values.flatMap(\.completedHabitIds)),
             essentials: essentials,
             pursuitsDue: PursuitGuide.due(pursuits, on: dateKey, logs: data.logs),
-            pursuitsDone: PursuitGuide.tasks(pursuits).filter { $0.step.isDone(in: data.logs[dateKey]) }
+            pursuitsDone: PursuitGuide.tasks(pursuits).filter { $0.step.isDone(in: data.logs[dateKey]) },
+            sleep: sleep
         )
     }
 
@@ -226,11 +326,6 @@ final class TrackerStore: ObservableObject {
     /// "2 of 3 this week"
     func weekLine(_ step: PursuitStep) -> String { "\(weekCount(step)) of \(step.perWeek) this week" }
 
-    /// The cue first, because that is what the step is waiting for.
-    func stepLine(_ task: PursuitTask) -> String {
-        (task.step.cueText.map { $0 + ". " } ?? "") + "\(task.pursuit.name), \(weekLine(task.step))"
-    }
-
     func run(_ step: PursuitStep, of pursuit: Pursuit) -> (weeks: Int, hasSpare: Bool) {
         PursuitGuide.run(step, since: pursuit.createdOn, on: todayKey, logs: data.logs)
     }
@@ -246,7 +341,7 @@ final class TrackerStore: ObservableObject {
         if pursuit.status == .active, activePursuits.count >= Pursuit.activeLimit { pursuit.status = .paused }
         data.pursuits.insert(pursuit, at: min(index ?? data.pursuits.count, data.pursuits.count))
         persist()
-        registerPursuitUndo("New Pursuit") { $0.deletePursuit(pursuit.id) }
+        registerQuietUndo("New Pursuit") { $0.deletePursuit(pursuit.id) }
         return pursuit.id
     }
 
@@ -254,7 +349,7 @@ final class TrackerStore: ObservableObject {
         guard let index = data.pursuits.firstIndex(where: { $0.id == id }) else { return }
         let pursuit = data.pursuits.remove(at: index)
         persist()
-        registerPursuitUndo("Delete Pursuit") { $0.addPursuit(pursuit, at: index) }
+        registerQuietUndo("Delete Pursuit") { $0.addPursuit(pursuit, at: index) }
         tidyTodaysPursuits()
     }
 
@@ -266,7 +361,7 @@ final class TrackerStore: ObservableObject {
         data.pursuits[index][keyPath: part] = value
         guard let name else { scheduleDebouncedSave(); return }
         persist()
-        registerPursuitUndo(name) { $0.editPursuit(id, part, to: previous, undo: name) }
+        registerQuietUndo(name) { $0.editPursuit(id, part, to: previous, undo: name) }
         tidyTodaysPursuits()
     }
 
@@ -305,12 +400,12 @@ final class TrackerStore: ObservableObject {
     }
 
     func isInTodaysPlan(_ step: PursuitStep) -> Bool {
-        guard let plan = log(for: todayKey).activePlan else { return false }
+        guard let plan = displayLog(for: todayKey).activePlan else { return false }
         return plan.goalStepIds.contains(step.id) || step.riteId.map(plan.riteIds.contains) == true
     }
 
     func addToToday(_ step: PursuitStep) {
-        guard var plan = log(for: todayKey).activePlan, !isInTodaysPlan(step) else { return }
+        guard var plan = displayLog(for: todayKey).activePlan, !isInTodaysPlan(step) else { return }
         if let rite = step.rite {
             plan.riteIds.append(rite.id)
             plan.bonusIds.removeAll { $0 == rite.id }
@@ -338,7 +433,7 @@ final class TrackerStore: ObservableObject {
     }
 
     /// Unlike a day's undo, this one stays where the user is.
-    private func registerPursuitUndo(_ name: String, _ action: @escaping @MainActor (TrackerStore) -> Void) {
+    private func registerQuietUndo(_ name: String, _ action: @escaping @MainActor (TrackerStore) -> Void) {
         guard let undoManager else { return }
         undoManager.registerUndo(withTarget: self) { store in MainActor.assumeIsolated { action(store) } }
         undoManager.setActionName(name)
@@ -427,6 +522,7 @@ final class TrackerStore: ObservableObject {
         todayKey = next
         refreshBackup()
         phaseOverride = nil
+        planning = false
         if wasOnToday { changeDate(to: next) }
         if Features.todoCalendar { todoNavigateDateKey = next }
     }
@@ -447,8 +543,12 @@ final class TrackerStore: ObservableObject {
     private func mutateLog(dateKey: String, immediate: Bool, update: (inout DailyLog) -> Void) {
         // Start from the stored log, not the display one: it still holds retired Simply
         // habit IDs that must survive an edit.
+        let plan = plansItself(dateKey) ? automaticPlan(for: dateKey) : nil
         var log = self.log(for: dateKey)
+        let before = log
         update(&log)
+        // The first tick settles what the day is measured by.
+        if let plan, log.plan == nil, before.plan == nil, log.completedHabitIds != before.completedHabitIds || log.goalStepIds != before.goalStepIds { log.plan = plan }
         log.date = dateKey
         if let rating = log.rating {
             log.rating = DailyLog.clampRating(rating)
@@ -594,7 +694,7 @@ final class TrackerStore: ObservableObject {
         clockTimer?.invalidate()
         clockTimer = Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [weak self] _ in
             Task { @MainActor in
-                self?.now = Date()
+                self?.now = DateKeys.now
                 self?.refreshToday()
             }
         }

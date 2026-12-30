@@ -38,16 +38,5 @@ final class DayRulesTests: XCTestCase {
         }
     }
 
-    func testRestDaysDoNotBreakStreaks() {
-        let rite = RiteCatalog.day[0].id
-        var data = TrackerData.empty
-        for key in ["2026-12-23", "2026-12-24", "2026-12-26"] { data.logs[key] = DailyLog(date: key, completedHabitIds: [rite]) }
-        data.logs["2026-12-25"] = DailyLog(date: "2026-12-25", rest: true)
-        let row = Insights.compute(data, today: "2026-12-27").consistency.first
-        XCTAssertEqual(row?.current, 3)
-        XCTAssertEqual(row?.best, 3)
-        XCTAssertEqual(row?.slipping, false)
-    }
-
     func testRiteIDsAreUnique() { XCTAssertEqual(RiteCatalog.ids.count, RiteCatalog.rites.count) }
 }

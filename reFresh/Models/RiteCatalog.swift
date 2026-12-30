@@ -87,12 +87,13 @@ extension Rite {
         case "a7ee3d5e-a056-44bc-8b32-ae6f741c81f4": return "Face, sunscreen"
         case "rite.shower": return "Shower"
         case "rite.meal": return "Real meal"
-        case "2ac3a37b-3d1d-4fc9-ad38-819e4e586186": return "2L water"
+        case "2ac3a37b-3d1d-4fc9-ad38-819e4e586186": return "Water"
         case "0c5e7b00-a1fc-4c88-a2bf-33e5815bc21b": return "Night brush"
         case "531d825c-f7fe-4b5d-ae63-9b6f2a604f2e": return "Face, lip balm"
         case "rite.bedontime": return "Bed on time"
         case "29f867cb-d114-4b44-8726-4166f59e7716": return "Vitamins"
         case "rite.noscroll": return "No scrolling"
+        case "7c0b4993-e4b0-4e7e-b669-e62e4af419ab": return "Gym"
         default: return title
         }
     }
@@ -107,19 +108,19 @@ enum RiteCatalog {
         Rite(id: "811f066c-cc88-4656-8e7c-f2de212f1cc9", title: "Brush + water floss", detail: "Small rite, real discipline.", slot: .morning, category: .care, icon: "drop.circle.fill", effects: StatDelta(body: 4, discipline: 6)),
         Rite(id: "rite.sunlight", title: "Get sunlight", detail: "Open the day outside or by a window.", slot: .morning, category: .wake, icon: "sun.max.fill", effects: StatDelta(fog: -10, energy: 8, calm: 6)),
         Rite(id: "rite.bed", title: "Make the bed", detail: "First finished thing of the day.", slot: .morning, category: .wake, icon: "bed.double.fill", effects: StatDelta(calm: 4, discipline: 10)),
-        Rite(id: "rite.coldwater", title: "Cold water or shower", detail: "Shock the fog loose.", slot: .morning, category: .wake, icon: "snowflake", effects: StatDelta(fog: -12, energy: 12, focus: 6)),
+        Rite(id: "rite.coldwater", title: "Cold water or shower", detail: "Shock the fog loose.", slot: .morning, category: .wake, icon: "snowflake", effects: StatDelta(fog: -8, energy: 8)),
         Rite(id: "rite.morningstretch", title: "Morning stretch", detail: "Wake the nerves.", slot: .morning, category: .movement, icon: "figure.walk", effects: StatDelta(fog: -4, body: 10, calm: 6)),
     ] + MoreRites.rites(.morning)
 
     static let day: [Rite] = [
         Rite(id: "3c0e6538-7fda-41a7-b1f7-9784655bcdf5", title: "Running", detail: "Clear the head with miles.", slot: .day, category: .movement, icon: "figure.run", effects: StatDelta(fog: -8, energy: 14, body: 16, calm: 6)),
-        Rite(id: "e3cc2f27-78c7-4962-95d7-09194a9e834a", title: "Meditative activity", detail: "Garden, slow hands, quiet mind.", slot: .day, category: .mind, icon: "leaf.fill", effects: StatDelta(fog: -12, focus: 8, calm: 16)),
-        Rite(id: "0245dcd9-e641-4bca-9aa7-8f37b6d8da82", title: "Meditation", detail: "Sit. Watch the fog thin.", slot: .day, category: .mind, icon: "brain.head.profile", effects: StatDelta(fog: -16, focus: 16, calm: 18)),
+        Rite(id: "e3cc2f27-78c7-4962-95d7-09194a9e834a", title: "Meditative activity", detail: "Garden, slow hands, quiet mind.", slot: .day, category: .mind, icon: "leaf.fill", effects: StatDelta(fog: -8, focus: 6, calm: 12)),
+        Rite(id: "0245dcd9-e641-4bca-9aa7-8f37b6d8da82", title: "Meditation", detail: "Sit. Watch the fog thin.", slot: .day, category: .mind, icon: "brain.head.profile", effects: StatDelta(fog: -8, focus: 8, calm: 14)),
         Rite(id: "7c0b4993-e4b0-4e7e-b669-e62e4af419ab", title: "Gym workout", detail: "Load the body.", slot: .day, category: .movement, icon: "dumbbell.fill", effects: StatDelta(fog: -6, energy: 16, body: 20, discipline: 8)),
         Rite(id: "e491665b-2c52-4f93-b766-27e5f576590a", title: "Coffee or variant", detail: "A clean lift, not a spiral.", slot: .day, category: .food, icon: "cup.and.saucer.fill", effects: StatDelta(fog: -14, energy: 14, focus: 10, calm: -4)),
         Rite(id: "741E87EB-1952-4F36-A2B1-D6E30306539A", title: "Play drums", detail: "Rhythm as focus practice.", slot: .day, category: .creative, icon: "music.note", effects: StatDelta(fog: -6, energy: 8, focus: 12, calm: 8)),
         Rite(id: "26303633-ABCC-46C6-B624-E7AC00002003", title: "Sports", detail: "Move with other people.", slot: .day, category: .movement, icon: "sportscourt.fill", effects: StatDelta(fog: -6, energy: 12, body: 14, social: 10)),
-        Rite(id: "2ac3a37b-3d1d-4fc9-ad38-819e4e586186", title: "Drink 2L water", detail: "Steady water, steady head.", slot: .day, category: .food, icon: "waterbottle.fill", effects: StatDelta(fog: -8, energy: 8, focus: 6, body: 10)),
+        Rite(id: "2ac3a37b-3d1d-4fc9-ad38-819e4e586186", title: "Drink enough water", detail: "Some with every meal, more when you sweat.", slot: .day, category: .food, icon: "waterbottle.fill", effects: StatDelta(fog: -8, energy: 8, focus: 6, body: 10)),
         Rite(id: "1e1d2058-5271-41b3-a55e-81bd27be4202", title: "Talk to someone new", detail: "Leave the cave for a while.", slot: .day, category: .people, icon: "person.2.fill", effects: StatDelta(calm: 4, social: 18, discipline: 4)),
         Rite(id: "5204b6aa-5c0c-415d-be05-dedb21b7c7cc", title: "Read a book", detail: "Long attention, on purpose.", slot: .day, category: .mind, icon: "book.fill", effects: StatDelta(fog: -10, focus: 16, calm: 8)),
         Rite(id: "rite.deepwork", title: "Deep work block", detail: "One hard thing, undistracted.", slot: .day, category: .work, icon: "laptopcomputer", effects: StatDelta(fog: -6, focus: 18, discipline: 14)),
@@ -148,18 +149,7 @@ enum RiteCatalog {
     static var habits: [Habit] { rites.filter { !$0.negative }.map(\.asHabit) }
 
     /// What most days need whatever else happens. The user can change the set.
-    static let defaultEssentials: [String] = [
-        "811f066c-cc88-4656-8e7c-f2de212f1cc9", // Brush + water floss
-        "a7ee3d5e-a056-44bc-8b32-ae6f741c81f4", // Face wash + sunscreen
-        "rite.shower",
-        "rite.meal",
-        "2ac3a37b-3d1d-4fc9-ad38-819e4e586186", // Drink 2L water
-        "0245dcd9-e641-4bca-9aa7-8f37b6d8da82", // Meditation
-        "9111f7cc-1d71-4fc1-927b-ed632f32d8f5", // Stretching
-        "0c5e7b00-a1fc-4c88-a2bf-33e5815bc21b", // Night brush + floss
-        "531d825c-f7fe-4b5d-ae63-9b6f2a604f2e", // Face wash + lip protection
-        "rite.bedontime",
-    ]
+    static let defaultEssentials = Routines.standard.all
 
     static var ids: Set<String> { Set(rites.map(\.id)) }
 

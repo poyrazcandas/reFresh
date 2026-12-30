@@ -12,7 +12,7 @@ struct InsightsView: View {
                 HStack(alignment: .top, spacing: 16) {
                     VStack(spacing: 16) {
                         impacts(data)
-                        consistency(data.consistency)
+                        habits
                     }
                     dayLines(data.highlights).frame(width: 380)
                 }
@@ -116,38 +116,51 @@ struct InsightsView: View {
         .accessibilityValue("\(text) rating, \(item.daysDone) days")
     }
 
-    // MARK: Consistency
+    // MARK: Habits
 
-    private func consistency(_ rows: [RiteConsistency]) -> some View {
-        panel("Streaks", "Today only counts once it is checked. Rest days never break a streak.") {
-            if rows.isEmpty {
-                empty("Check a rite in Sanctum to start a streak.")
-            } else {
-                Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 9) {
-                    GridRow {
-                        Text("Rite")
-                        ForEach(["Current", "Best", "Days kept"], id: \.self) { Text($0).gridColumnAlignment(.trailing) }
-                    }
-                    .font(.system(size: 12))
-                    .foregroundStyle(AppTheme.mutedText)
-                    ForEach(rows) { row in
-                        GridRow {
-                            HStack(spacing: 8) {
-                                Text(row.rite.title).font(.system(size: 13, weight: .medium))
-                                if row.slipping {
-                                    Text("Missed yesterday").font(.system(size: 12)).foregroundStyle(AppTheme.magenta)
-                                }
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            Text("\(row.current)").foregroundStyle(row.current > 0 ? AppTheme.cyan : AppTheme.mutedText)
-                            Text("\(row.best)")
-                            Text("\(row.total)").foregroundStyle(AppTheme.mutedText)
-                        }
-                        .font(.system(size: 13).monospacedDigit())
-                    }
+    private var habits: some View {
+        let strengths = store.strengths, focus = store.focus, automatic = store.automaticIds
+        let steps = store.basics
+        let others = RiteCatalog.rites
+            .filter { !$0.negative && !store.essentials.contains($0.id) && (strengths[$0.id]?.kept ?? 0) > 0 }
+            .sorted { strengths[$0.id]?.value ?? 0 > strengths[$1.id]?.value ?? 0 }
+        return panel("Habit strength", "It grows and fades slowly, so one miss barely moves it. Most habits take months, anywhere from weeks to most of a year. Rest days are left out.") {
+            VStack(spacing: 0) {
+                ForEach(steps.sorted { strengths[$0.id]?.value ?? 0 > strengths[$1.id]?.value ?? 0 } + others) { rite in
+                    habitRow(rite, strengths[rite.id] ?? .none, focus: focus.contains(rite.id), automatic: automatic.contains(rite.id))
                 }
             }
         }
+    }
+
+    private func habitRow(_ rite: Rite, _ strength: HabitStrength, focus: Bool, automatic: Bool) -> some View {
+        HStack(spacing: 10) {
+            Text(rite.title).font(.system(size: 13, weight: .medium)).lineLimit(1).frame(width: 172, alignment: .leading)
+            StrengthBar(value: strength.value).frame(height: 6)
+            Group {
+                if automatic || strength.isStrong {
+                    Button { store.setAutomatic(rite.id, !automatic) } label: {
+                        HStack(spacing: 4) {
+                            if automatic { Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)) }
+                            Text(automatic ? "Automatic" : "Automatic now?")
+                        }
+                        .foregroundStyle(AppTheme.cyan)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help(automatic ? "Click if it stopped happening by itself" : "Click if it happens without thinking about it")
+                } else {
+                    Text(focus ? "Building" : strength.word).foregroundStyle(focus ? AppTheme.text : AppTheme.mutedText)
+                }
+            }
+            .font(.system(size: 12, weight: .medium))
+            .frame(width: 106, alignment: .leading)
+            Text(strength.total == 0 ? "–" : "\(strength.kept) of \(strength.counted) days")
+                .font(.system(size: 12).monospacedDigit())
+                .foregroundStyle(AppTheme.mutedText)
+                .frame(width: 88, alignment: .trailing)
+        }
+        .frame(height: 28)
     }
 
     // MARK: Day lines
@@ -272,5 +285,20 @@ private struct HistoryGrid: View {
             RoundedRectangle(cornerRadius: 3).fill(color).frame(width: 11, height: 11)
             Text(title).font(.system(size: 12)).foregroundStyle(AppTheme.mutedText)
         }
+    }
+}
+
+struct StrengthBar: View {
+    var value: Double
+
+    var body: some View {
+        GeometryReader { geo in
+            Capsule().fill(AppTheme.raised)
+                .overlay(alignment: .leading) {
+                    if value > 0.01 { Capsule().fill(AppTheme.cyan).frame(width: max(geo.size.height, geo.size.width * value)) }
+                }
+        }
+        .accessibilityLabel("Strength")
+        .accessibilityValue("\(Int((value * 100).rounded())) percent")
     }
 }

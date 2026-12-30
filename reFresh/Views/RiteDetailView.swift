@@ -49,6 +49,12 @@ struct RiteDetailView: View {
                 Text(guide.easy).fixedSize(horizontal: false, vertical: true)
             }
             section("Your history") { history }
+            if let evidence = RiteEvidence.about(rite.id) {
+                section(evidence.weight.rawValue) {
+                    Text(evidence.text).fixedSize(horizontal: false, vertical: true)
+                    if let url = URL(string: evidence.link) { Link(evidence.source, destination: url).font(.system(size: 12, weight: .medium)).tint(AppTheme.cyan) }
+                }
+            }
             actions(guide)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -99,6 +105,12 @@ struct RiteDetailView: View {
             }
         }
         .accessibilityHidden(true)
+        if !rite.negative, let strength = store.strengths[rite.id] {
+            HStack(spacing: 10) {
+                StrengthBar(value: strength.value).frame(height: 5)
+                Text(strength.word).font(.system(size: 12)).foregroundStyle(AppTheme.mutedText)
+            }
+        }
         Text(summary(total, recent: days.filter { store.logs[$0]?.completedHabitIds.contains(rite.id) == true }.count))
             .fixedSize(horizontal: false, vertical: true)
         if let impact = Insights.impact(rite, store.logs.values.filter { $0.hasRating && !$0.rest }) {
@@ -127,7 +139,7 @@ struct RiteDetailView: View {
             planAction
             if !rite.negative {
                 let basic = store.essentials.contains(rite.id)
-                GuideButton(title: basic ? "Remove from daily basics" : "Make it a daily basic", symbol: basic ? "star.slash" : "star", role: .quiet) {
+                GuideButton(title: basic ? "Remove from my routines" : "Add to my routines", symbol: basic ? "star.slash" : "star", role: .quiet) {
                     store.setEssential(rite.id, !basic)
                 }
             }
@@ -138,15 +150,15 @@ struct RiteDetailView: View {
     private var planAction: some View {
         if isToday, !rite.negative, !log.rest, var plan = log.activePlan {
             if plan.riteIds.contains(rite.id) {
-                if plan.rites.count > DayPlan.minimumRites {
-                    GuideButton(title: "Take out of plan", role: .quiet) {
+                if !store.essentials.contains(rite.id), plan.rites.count > DayPlan.minimumRites {
+                    GuideButton(title: "Take out of today", role: .quiet) {
                         plan.riteIds.removeAll { $0 == rite.id }
                         plan.setAsideIds.removeAll { $0 == rite.id }
                         store.setPlan(plan)
                     }
                 }
             } else {
-                GuideButton(title: "Make it a priority", symbol: "plus", role: .quiet) {
+                GuideButton(title: "Add to today", symbol: "plus", role: .quiet) {
                     plan.bonusIds.removeAll { $0 == rite.id }
                     plan.riteIds.append(rite.id)
                     store.setPlan(plan)

@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Enough to check off the next rites without opening the window.
+/// The current routine and this week's training, without opening the window.
 struct MenuBarStatusView: View {
     @EnvironmentObject private var store: TrackerStore
     @Environment(\.openWindow) private var openWindow
@@ -13,29 +13,20 @@ struct MenuBarStatusView: View {
             HStack(alignment: .firstTextBaseline) {
                 Text("\(stats.readiness)%").font(.display(24).monospacedDigit())
                 Text(stats.readinessHint).foregroundStyle(.secondary)
-                Spacer()
-                Text("Fog \(stats.brainFog)").foregroundStyle(.secondary).monospacedDigit()
             }
             if !log.rest {
                 Divider()
-                let next = nextRites(log), pursuits = nextPursuits(log)
-                if next.isEmpty && pursuits.isEmpty {
-                    Text(log.activePlan == nil ? "Every \(store.autoPhase.title.lowercased()) rite is kept." : "Nothing left in the plan for now.").foregroundStyle(.secondary)
-                } else {
+                routine(log)
+                if !store.weekly.isEmpty {
+                    Divider()
+                    checks(store.weekly.compactMap(\.rite), log)
+                }
+                let pursuits = store.pursuitTasks(in: log.activePlan)
+                if !pursuits.isEmpty {
+                    Divider()
                     VStack(alignment: .leading, spacing: 8) {
                         ForEach(pursuits) { task in
-                            Toggle(task.title, isOn: Binding(
-                                get: { false },
-                                set: { _ in store.togglePursuitStep(task.step, dateKey: store.todayKey) }
-                            ))
-                            .toggleStyle(.checkbox)
-                        }
-                        ForEach(next) { rite in
-                            Toggle(rite.title, isOn: Binding(
-                                get: { false },
-                                set: { _ in store.toggleHabit(rite.id, dateKey: store.todayKey) }
-                            ))
-                            .toggleStyle(.checkbox)
+                            check(task.title, task.step.isDone(in: log)) { store.togglePursuitStep(task.step, dateKey: store.todayKey) }
                         }
                     }
                 }
@@ -57,21 +48,29 @@ struct MenuBarStatusView: View {
         .disabled(!store.loaded)
     }
 
-    private func nextPursuits(_ log: DailyLog) -> [PursuitTask] {
-        let hour = Calendar.current.component(.hour, from: store.now), aside = log.activePlan?.setAsideIds ?? []
-        return store.pursuitTasks(in: log.activePlan).filter { !$0.step.isDone(in: log) && !aside.contains($0.id) && PursuitGuide.fits($0, hour: hour) }
+    @ViewBuilder
+    private func routine(_ log: DailyLog) -> some View {
+        let phase = store.autoPhase, steps = store.routines.steps(phase)
+        let open = steps.filter { !log.completedHabitIds.contains($0.id) }
+        HStack {
+            Text(phase.title).font(.headline)
+            Spacer()
+            if open.isEmpty { Text("Done").foregroundStyle(.secondary) } else {
+                Button("All done") { store.completeRoutine(phase, dateKey: store.todayKey) }.buttonStyle(.borderedProminent)
+            }
+        }
+        if !open.isEmpty { checks(steps, log) }
     }
 
-    private func nextRites(_ log: DailyLog) -> [Rite] {
-        if log.activePlan != nil {
-            return Array(DayGuide.queue(log: log, phase: store.autoPhase, hour: Calendar.current.component(.hour, from: store.now), essentials: store.essentials).prefix(6))
+    private func checks(_ rites: [Rite], _ log: DailyLog) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(rites) { rite in
+                check(rite.title, log.completedHabitIds.contains(rite.id)) { store.toggleHabit(rite.id, dateKey: store.todayKey) }
+            }
         }
-        let slot: RiteSlot
-        switch store.autoPhase {
-        case .morning: slot = .morning
-        case .day: slot = .day
-        case .night: slot = .night
-        }
-        return Array(RiteCatalog.rites(slot: slot).filter { !log.completedHabitIds.contains($0.id) }.prefix(6))
+    }
+
+    private func check(_ title: String, _ done: Bool, _ toggle: @escaping () -> Void) -> some View {
+        Toggle(title, isOn: Binding(get: { done }, set: { _ in toggle() })).toggleStyle(.checkbox)
     }
 }

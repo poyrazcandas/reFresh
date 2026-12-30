@@ -56,7 +56,7 @@ enum RiteGuides {
             steps: ["Shake out the duvet.", "Pull everything straight.", "Put the pillows back."],
             easy: "Pull the duvet straight and leave it."),
         "rite.coldwater": RiteGuide(
-            why: "The jolt wakes you up fast, and choosing something uncomfortable on purpose carries into the rest of the morning.",
+            why: "The jolt wakes you up fast. That is the honest reason to do it. Leave it out right after lifting, where cold may work against your training.",
             steps: ["Take your normal warm shower.", "Turn it cold right at the end.", "Breathe out slowly until your breath settles.", "Skip it if you are ill or have a heart condition."],
             easy: "Cold water on your face and wrists.", effort: .medium),
         "rite.morningstretch": RiteGuide(
@@ -73,7 +73,7 @@ enum RiteGuides {
             steps: ["Pick one task: plants, cooking, drawing, repairing.", "Do it slowly. No podcast, no phone.", "Stop and look at what you did."], guided: true,
             easy: "Water the plants or wash a few dishes, slowly.", kind: .stillness),
         "0245dcd9-e641-4bca-9aa7-8f37b6d8da82": RiteGuide(
-            why: "You are practicing one move: noticing that you drifted, and coming back. That same move is what focus is made of.",
+            why: "You are practicing one move: noticing that you drifted, and coming back. The effect on calm is real but modest, and it comes from doing it often.",
             steps: ["Sit upright and let your shoulders drop.", "Follow your breath. When you drift, come back without scolding yourself.", "Let go of the breath and just sit before you get up."], guided: true,
             easy: "Sit and count ten slow breaths, three times.", kind: .stillness),
         "7c0b4993-e4b0-4e7e-b669-e62e4af419ab": RiteGuide(
@@ -82,7 +82,7 @@ enum RiteGuides {
             easy: "One set each of push-ups, squats and a plank at home.", effort: .hard, kind: .workout),
         "e491665b-2c52-4f93-b766-27e5f576590a": RiteGuide(
             why: "Caffeine helps most when you use it on purpose, and early enough that it is gone by bedtime.",
-            steps: ["Have it before early afternoon.", "Drink some water with it.", "Sit down for it, away from the screen."],
+            steps: ["Have it early. Your cut-off follows your bedtime.", "Drink some water with it.", "Sit down for it, away from the screen."],
             easy: "Make a small one, or tea.", daytimeOnly: true),
         "741E87EB-1952-4F36-A2B1-D6E30306539A": RiteGuide(
             why: "Keeping time leaves no room for anything else in your head. It is focus practice that does not feel like practice.",
@@ -93,8 +93,8 @@ enum RiteGuides {
             steps: ["Message someone and set a time.", "Warm up properly before you start.", "Play.", "Stay a while afterwards and talk."],
             easy: "Shoot, kick or throw a ball around for a bit.", effort: .hard, kind: .workout),
         "2ac3a37b-3d1d-4fc9-ad38-819e4e586186": RiteGuide(
-            why: "Being short on water can feel like tiredness or a dull head. Spread it out and you will not have to think about it.",
-            steps: ["Fill a bottle and keep it in sight.", "Finish about half by lunch.", "Drink the rest before evening, so it does not wake you."],
+            why: "Being short on water can feel like tiredness or a dull head. There is no magic number: drink with meals, when you are thirsty, and more when you sweat.",
+            steps: ["Fill a bottle and keep it in sight.", "Drink with every meal, and before and after training.", "Ease off in the evening, so it does not wake you."],
             easy: "One full glass now, one with each meal.", allDay: true),
         "1e1d2058-5271-41b3-a55e-81bd27be4202": RiteGuide(
             why: "Small conversations usually go better than you expect, and every one makes the next easier to start.",
@@ -134,7 +134,7 @@ enum RiteGuides {
             steps: ["Floss between every tooth.", "Brush for two minutes.", "Nothing but water after this."],
             easy: "Just brush, two minutes."),
         "9111f7cc-1d71-4fc1-927b-ed632f32d8f5": RiteGuide(
-            why: "Slow stretches and long exhales help your body shift out of the day's gear.",
+            why: "It keeps you flexible, and it is an easy first step into the evening. Here it is the cue for the rest of your night routine.",
             steps: ["Fold forward and let your head hang.", "Stretch your hips, one side and then the other. Go slowly.", "Lie on your back and breathe out longer than you breathe in."], guided: true,
             easy: "Lie down with your legs up the wall."),
         "rite.plan": RiteGuide(

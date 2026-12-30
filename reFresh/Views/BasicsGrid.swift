@@ -5,13 +5,8 @@ struct BasicsGrid: View {
     @EnvironmentObject private var store: TrackerStore
     var rites: [Rite]
     var completed: Set<String>
-    var selected: String?
-    /// Basics outside this set stay visible but faded: they do not count for the day.
-    var counted: Set<String>?
     @Binding var hovered: String?
     var onToggle: (Rite) -> Void
-    /// Opens the details, where there is a place for them.
-    var onShow: ((Rite) -> Void)?
 
     var body: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
@@ -21,7 +16,6 @@ struct BasicsGrid: View {
 
     private func tile(_ rite: Rite) -> some View {
         let done = completed.contains(rite.id)
-        let faded = !done && counted?.contains(rite.id) == false
         return Button { onToggle(rite) } label: {
             VStack(spacing: 4) {
                 Image(systemName: done ? "checkmark" : rite.icon)
@@ -40,24 +34,17 @@ struct BasicsGrid: View {
             .frame(maxWidth: .infinity)
             .frame(height: 62)
             .background(done ? AppTheme.cyan.opacity(0.85) : AppTheme.cyan.opacity(hovered == rite.id ? 0.20 : 0.10), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay {
-                if selected == rite.id {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(AppTheme.cyan, lineWidth: 1.5)
-                }
-            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .opacity(faded ? 0.45 : 1)
         .animation(.easeOut(duration: 0.15), value: done)
         .onHover { inside in
             if inside { hovered = rite.id } else if hovered == rite.id { hovered = nil }
         }
         .contextMenu {
-            if let onShow { Button("Why and how") { onShow(rite) } }
-            Button("Remove from daily basics") { store.setEssential(rite.id, false) }
+            Button("Remove from my routines") { store.setEssential(rite.id, false) }
         }
-        .help(faded ? "\(rite.title). Not in today's plan, but you can still tick it." : rite.title)
+        .help(rite.title)
         .accessibilityLabel(rite.title)
         .accessibilityValue(done ? "Checked" : "Not checked")
         .accessibilityAddTraits(.isToggle)
@@ -85,7 +72,7 @@ struct BasicsMenu: View {
                 }
             }
             Divider()
-            Button("Reset to the default set") { store.setEssentialIds(nil) }
+            Button("Reset to the default set") { store.setRoutines(nil) }
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
@@ -93,7 +80,7 @@ struct BasicsMenu: View {
         .fixedSize()
         .font(.system(size: 12, weight: .medium))
         .foregroundStyle(AppTheme.cyan)
-        .accessibilityLabel("Change daily basics")
+        .accessibilityLabel("Change your routines")
     }
 }
 
@@ -112,5 +99,16 @@ struct TierHeader<Trailing: View>: View {
         }
         .padding(.horizontal, 8)
         .frame(minHeight: 22)
+    }
+}
+
+extension RiteSlot {
+    var title: String {
+        switch self {
+        case .morning: return "Morning"
+        case .day: return "Day"
+        case .night: return "Night"
+        case .weather: return "Weather"
+        }
     }
 }

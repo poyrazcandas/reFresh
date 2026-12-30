@@ -24,6 +24,9 @@ struct DayPlan: Codable, Hashable {
     /// Steps toward a pursuit that count today. Steps that are a rite are in `riteIds`.
     var goalStepIds: [String] = []
 
+    /// Made by the app from the routines, not by the user in the planner.
+    var automatic = false
+
     static let minimumRites = 1
 
     var rites: [Rite] {
@@ -67,6 +70,7 @@ extension DayPlan {
         bonusIds = try c.decodeIfPresent([String].self, forKey: .bonusIds) ?? []
         setAsideIds = try c.decodeIfPresent([String].self, forKey: .setAsideIds) ?? []
         goalStepIds = try c.decodeIfPresent([String].self, forKey: .goalStepIds) ?? []
+        automatic = try c.decodeIfPresent(Bool.self, forKey: .automatic) ?? false
     }
 }
 
@@ -94,6 +98,7 @@ enum PlanMaker {
         var pursuitsDue: [PursuitTask] = []
         /// Pursuit steps already done today.
         var pursuitsDone: [PursuitTask] = []
+        var sleep = SleepWindow()
     }
 
     struct Suggestion: Equatable {
@@ -124,7 +129,7 @@ enum PlanMaker {
 
     /// Whether a rite can still be planned: its block is not over and the hour suits it.
     static func isOpen(_ rite: Rite, _ context: Context) -> Bool {
-        guard fits(rite, hour: context.hour) else { return false }
+        guard fits(rite, hour: context.hour, sleep: context.sleep) else { return false }
         switch rite.slot {
         case .morning: return context.phase == .morning
         case .day: return context.phase != .night || isEvening(context.hour)
@@ -136,16 +141,16 @@ enum PlanMaker {
     /// A plan for the answers in `answers`; its own rite lists are ignored.
     static func suggest(_ answers: DayPlan, context: Context) -> Suggestion {
         let positive = RiteCatalog.rites.filter { !$0.negative }
-        // What is already done belongs to the day, and so do the basics that are still possible.
+        // What is already done belongs to the day, and so do the routines, whatever the hour.
         var chosen = Set(positive.filter {
-            context.completed.contains($0.id) || (context.essentials.contains($0.id) && isOpen($0, context))
+            context.completed.contains($0.id) || context.essentials.contains($0.id)
         }.map(\.id))
         // Steps toward a pursuit come before ordinary priorities. A basic is in the day anyway.
         let owed = context.pursuitsDue.filter { task in
             task.step.rite.map { !chosen.contains($0.id) && isOpen($0, context) && !($0.guide.effort == .hard && answers.gentle) } ?? true
         }
         let served = context.pursuitsDone.filter { !($0.step.riteId.map(context.essentials.contains) ?? false) }.count
-        let pursuits = context.pursuitsDone + PursuitGuide.pick(owed, limit: max(0, PursuitGuide.perDay - served), gentle: answers.gentle, hour: context.hour)
+        let pursuits = context.pursuitsDone + PursuitGuide.pick(owed, limit: max(0, PursuitGuide.perDay - served), gentle: answers.gentle, hour: context.hour, sleep: context.sleep)
         chosen.formUnion(pursuits.compactMap(\.step.riteId))
         let pursuitWorkout = pursuits.contains { $0.step.riteId == nil && $0.step.needsRest }
         var priorities = positive.filter { chosen.contains($0.id) && !context.essentials.contains($0.id) }
@@ -190,29 +195,26 @@ enum PlanMaker {
         )
     }
 
-    /// Other priorities that would fit now, the same kind first.
-    static func alternatives(to rite: Rite, plan: DayPlan, context: Context) -> [Rite] {
-        let others = Set(plan.riteIds).union(context.completed).union(context.essentials).subtracting([rite.id])
-        let open = RiteCatalog.rites.filter {
-            $0.id != rite.id && $0.slot == rite.slot && !others.contains($0.id)
-                && fits($0, hour: context.hour) && !clashes($0, with: others, plan)
-        }
-        let ranked = highestFirst(open) { score($0, plan, context, aims: plan.aims) }
-        return ranked.filter { $0.category == rite.category } + ranked.filter { $0.category != rite.category }
+    /// The day as it stands without any questions: every routine step, and up to two pursuit steps that are due.
+    static func automatic(basics: [String], due: [PursuitTask], done: [PursuitTask], hour: Int, sleep: SleepWindow) -> DayPlan {
+        let basic = Set(basics)
+        let served = done.filter { !($0.step.riteId.map(basic.contains) ?? false) }
+        let owed = due.filter { !($0.step.riteId.map(basic.contains) ?? false) }
+        let steps = served + PursuitGuide.pick(owed, limit: max(0, PursuitGuide.perDay - served.count), gentle: false, hour: hour, sleep: sleep)
+        return DayPlan(sleep: .middle, energy: .middle, aims: [], riteIds: basics + steps.compactMap(\.step.riteId),
+                       goalStepIds: steps.filter { $0.step.riteId == nil }.map(\.id), automatic: true)
     }
-
-    static func isLateForCaffeine(_ hour: Int) -> Bool { hour >= 14 || hour < DateKeys.dayStartHour }
 
     /// 20:00 to 21:59: late, but not yet bedtime.
     static func isEvening(_ hour: Int) -> Bool { (20..<22).contains(hour) }
 
     /// Whether a day rite still makes sense at this hour.
-    static func fits(_ rite: Rite, hour: Int) -> Bool {
-        if rite.id == RiteCatalog.coffeeID && isLateForCaffeine(hour) { return false }
+    static func fits(_ rite: Rite, hour: Int, sleep: SleepWindow = SleepWindow()) -> Bool {
+        if rite.id == RiteCatalog.coffeeID && sleep.isLateForCoffee(hour * 60) { return false }
         guard rite.slot == .day else { return true }
         let late = hour >= 17 || hour < DateKeys.dayStartHour
         if late && rite.guide.daytimeOnly { return false }
-        return !((hour >= 20 || hour < DateKeys.dayStartHour) && rite.guide.effort == .hard)
+        return !(rite.guide.effort == .hard && sleep.isLateForTraining(hour * 60))
     }
 
     /// One workout and one sit is plenty, unless the day is meant for sports.
@@ -250,105 +252,4 @@ private func highestFirst(_ rites: [Rite], by score: (Rite) -> Double) -> [Rite]
     let scored: [(offset: Int, score: Double)] = rites.enumerated().map { ($0.offset, score($0.element)) }
     let ordered = scored.sorted { a, b in a.score == b.score ? a.offset < b.offset : a.score > b.score }
     return ordered.map { rites[$0.offset] }
-}
-
-/// Decides the one thing to show next.
-enum DayGuide {
-    enum Step: Equatable {
-        case next(Rite, reason: String)
-        case pursuit(PursuitTask)
-        /// Everything for now is done; the next block opens later.
-        case waiting(DayPhase)
-        /// The rest was put off with "Not today".
-        case setAside(Int)
-        /// The night is done, with this many earlier rites left open.
-        case closed(Int)
-        case complete
-    }
-
-    /// `pursuits` are the pursuit steps in today's plan.
-    static func step(log: DailyLog, phase: DayPhase, hour: Int, essentials: Set<String> = Set(RiteCatalog.defaultEssentials), pursuits: [PursuitTask] = []) -> Step? {
-        guard let plan = log.activePlan else { return nil }
-        let openPursuits = pursuits.filter { !$0.step.isDone(in: log) }
-        let rite = queue(log: log, phase: phase, hour: hour, essentials: essentials).first
-        if let task = openPursuits.first(where: { !plan.setAsideIds.contains($0.id) && PursuitGuide.fits($0, hour: hour) }), pursuitsFirst(rite, phase, essentials) {
-            return .pursuit(task)
-        }
-        if let rite {
-            return .next(rite, reason: essentials.contains(rite.id) ? "One of your daily basics. \(rite.detail)" : reason(rite, log: log, hour: hour))
-        }
-        let done = Set(log.completedHabitIds)
-        let open = plan.rites.filter { !done.contains($0.id) }
-        let left = open.map(\.id) + openPursuits.map(\.id)
-        if left.isEmpty { return .complete }
-        let waiting = left.filter { !plan.setAsideIds.contains($0) }
-        if waiting.isEmpty { return .setAside(left.count) }
-        return phase == .night ? .closed(waiting.count) : .waiting(.night)
-    }
-
-    /// Pursuit steps wait for the morning and the basics, then go ahead of the other priorities.
-    private static func pursuitsFirst(_ rite: Rite?, _ phase: DayPhase, _ essentials: Set<String>) -> Bool {
-        guard let rite else { return true }
-        if phase == .morning && rite.slot == .morning { return false }
-        return !essentials.contains(rite.id) || rite.guide.allDay || rite.guide.closesDay
-    }
-
-    /// Open planned rites that make sense now: basics first, then priorities.
-    static func queue(log: DailyLog, phase: DayPhase, hour: Int, essentials: Set<String> = Set(RiteCatalog.defaultEssentials)) -> [Rite] {
-        guard let plan = log.activePlan else { return [] }
-        let done = Set(log.completedHabitIds), aside = Set(plan.setAsideIds)
-        let slots: [RiteSlot] = switch phase {
-        case .morning: [.morning, .day]
-        case .day: [.day, .morning]
-        case .night: PlanMaker.isEvening(hour) ? [.day, .night] : [.night]
-        }
-        let weakest = weakestStat(log)
-        return slots.flatMap { slot -> [Rite] in
-            let open = plan.rites.filter { $0.slot == slot && !done.contains($0.id) && !aside.contains($0.id) && (phase != .night || PlanMaker.fits($0, hour: hour)) }
-            return highestFirst(open) { rite in
-                let value = rank(rite, weakest: weakest, hour: hour)
-                return Double(value > -100 && essentials.contains(rite.id) ? value + 100 : value)
-            }
-        }
-    }
-
-    /// Something for spare time once the plan is done.
-    static func bonus(log: DailyLog, hour: Int) -> Rite? {
-        let done = Set(log.completedHabitIds)
-        return log.activePlan?.bonusRites.first { !done.contains($0.id) && PlanMaker.fits($0, hour: hour) }
-    }
-
-    static func weakestStat(_ log: DailyLog) -> Stat {
-        let stats = PlayerStats.compute(log: log)
-        func health(_ stat: Stat) -> Int { stat.inverted ? 100 - stats[stat] : stats[stat] }
-        return Stat.allCases.min { health($0) < health($1) } ?? .fog
-    }
-
-    private static func rank(_ rite: Rite, weakest: Stat, hour: Int) -> Int {
-        // The last thing before bed, and coffee once it is too late for it, go to the back.
-        if rite.guide.closesDay { return -1000 }
-        if rite.id == RiteCatalog.coffeeID && PlanMaker.isLateForCaffeine(hour) { return -500 }
-        if !PlanMaker.fits(rite, hour: hour) { return -300 }
-        if rite.guide.allDay { return -200 }
-        let effect = rite.effects[weakest]
-        return weakest.inverted ? -effect : effect
-    }
-
-    static func reason(_ rite: Rite, log: DailyLog, hour: Int) -> String {
-        if rite.id == RiteCatalog.coffeeID && PlanMaker.isLateForCaffeine(hour) {
-            return "It is late for caffeine, and it could cost you sleep. Swap it or leave it out."
-        }
-        let change = PlayerStats.preview(toggling: rite.id, in: log)
-        let weakest = weakestStat(log)
-        if let delta = change[weakest], weakest.isGood(delta) {
-            return weakest == .fog
-                ? "Fog is your weakest point right now. This clears \(abs(delta))."
-                : "\(weakest.name) is your lowest stat right now. This adds \(delta)."
-        }
-        let best = Stat.allCases
-            .compactMap { stat in change[stat].flatMap { stat.isGood($0) ? (stat, abs($0)) : nil } }
-            .max { $0.1 < $1.1 }
-        guard let best else { return rite.detail }
-        return best.0 == .fog ? "Clears \(best.1) of the fog." : "Adds \(best.1) to \(best.0.name)."
-    }
 }

@@ -82,20 +82,6 @@ final class PursuitTests: XCTestCase {
         XCTAssertTrue(DailyProgress.isFullDay(log))
     }
 
-    func testTheGuideOffersPursuitsAfterTheBasics() {
-        let task = PursuitTask(pursuit: both[0], step: jump)
-        func step(_ rites: [String], done: [String] = [], aside: [String] = [], steps: [String] = [], phase: DayPhase = .day, hour: Int = 13) -> DayGuide.Step? {
-            DayGuide.step(log: DailyLog(date: monday, completedHabitIds: done, plan: DayPlan(sleep: .middle, energy: .middle, aims: [], riteIds: rites, setAsideIds: aside, goalStepIds: ["jump"]), goalStepIds: steps),
-                          phase: phase, hour: hour, pursuits: [task])
-        }
-        guard case let .next(rite, _)? = step(["rite.meal", "rite.walk"]) else { return XCTFail("basics first") }
-        XCTAssertEqual(rite.id, "rite.meal")
-        XCTAssertEqual(step(["rite.meal", "rite.walk"], done: ["rite.meal"]), .pursuit(task))
-        XCTAssertEqual(step(["rite.walk"], done: ["rite.walk"], aside: ["jump"]), .setAside(1))
-        XCTAssertEqual(step(["rite.walk"], done: ["rite.walk"], phase: .night, hour: 21), .closed(1))
-        XCTAssertEqual(step(["rite.walk"], done: ["rite.walk"], steps: ["jump"]), .complete)
-    }
-
     func testChosenDaysComeFirstAndMissedOnesAreMadeUp() {
         // Tuesday and Thursday.
         let step = PursuitStep(id: "s", title: "S", perWeek: 2, days: [1, 3])

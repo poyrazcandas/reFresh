@@ -1,6 +1,16 @@
 import Foundation
 
 enum DateKeys {
+    /// The clock the app lives by. A debug build can run ahead by REFRESH_CLOCK_HOURS to try other times of day.
+    static var now: Date { Date().addingTimeInterval(shift) }
+    private static let shift: TimeInterval = {
+        #if DEBUG
+        return (ProcessInfo.processInfo.environment["REFRESH_CLOCK_HOURS"].flatMap(Double.init) ?? 0) * 3600
+        #else
+        return 0
+        #endif
+    }()
+
     private static let calendar: Calendar = {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = .current
@@ -77,12 +87,12 @@ enum DateKeys {
     /// the evening it finishes, not to a morning that has not started.
     static let dayStartHour = 5
 
-    static func currentDayKey(at now: Date = Date()) -> String {
+    static func currentDayKey(at now: Date = DateKeys.now) -> String {
         let today = formatDateKey(now)
         return calendar.component(.hour, from: now) < dayStartHour ? addDays(today, -1) : today
     }
 
-    static func secondsUntilNextDay(from now: Date = Date()) -> TimeInterval {
+    static func secondsUntilNextDay(from now: Date = DateKeys.now) -> TimeInterval {
         let next = calendar.nextDate(after: now, matching: DateComponents(hour: dayStartHour), matchingPolicy: .nextTime)
         return max(1, (next ?? now.addingTimeInterval(3600)).timeIntervalSince(now)) + 0.05
     }

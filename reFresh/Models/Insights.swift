@@ -10,16 +10,6 @@ struct RiteImpact: Identifiable {
     var id: String { rite.id }
 }
 
-struct RiteConsistency: Identifiable {
-    var rite: Rite
-    var current: Int
-    var best: Int
-    var total: Int
-    /// Kept the day before yesterday, missed yesterday, still open today.
-    var slipping: Bool
-    var id: String { rite.id }
-}
-
 struct WeekSummary {
     var logged = 0
     var rest = 0
@@ -37,7 +27,6 @@ struct HighlightEntry: Identifiable {
 
 struct InsightsPayload {
     var impacts: [RiteImpact]
-    var consistency: [RiteConsistency]
     var week: WeekSummary
     var highlights: [HighlightEntry]
     var ratedDays: Int
@@ -55,7 +44,6 @@ enum Insights {
         let rated = logs.values.filter { $0.hasRating && !$0.rest }
         return InsightsPayload(
             impacts: impacts(rated),
-            consistency: consistency(logs, today: today),
             week: week(logs, today: today),
             highlights: highlights(logs),
             ratedDays: rated.count,
@@ -84,40 +72,6 @@ enum Insights {
         guard done.count >= minimumSample, missed.count >= minimumSample,
               let a = average(done), let b = average(missed) else { return nil }
         return RiteImpact(rite: rite, ratingWhenDone: a, ratingWhenMissed: b, daysDone: done.count, daysMissed: missed.count)
-    }
-
-    private static func consistency(_ logs: [String: DailyLog], today: String) -> [RiteConsistency] {
-        RiteCatalog.rites.filter { !$0.negative }.compactMap { rite in
-            let days = Set(logs.values.filter { $0.completedHabitIds.contains(rite.id) }.map(\.date))
-            guard !days.isEmpty else { return nil }
-            let yesterday = previousActiveDay(before: today, logs)
-            return RiteConsistency(
-                rite: rite,
-                current: streak(endingAt: days.contains(today) ? today : yesterday, days: days, logs: logs),
-                best: days.map { streak(endingAt: $0, days: days, logs: logs) }.max() ?? 0,
-                total: days.count,
-                slipping: logs[today]?.rest != true && !days.contains(today) && !days.contains(yesterday)
-                    && days.contains(previousActiveDay(before: yesterday, logs))
-            )
-        }
-        .sorted { ($0.current, $0.total) > ($1.current, $1.total) }
-    }
-
-    /// Rest days are skipped, so they never break a streak.
-    private static func previousActiveDay(before key: String, _ logs: [String: DailyLog]) -> String {
-        var cursor = DateKeys.addDays(key, -1)
-        while logs[cursor]?.rest == true { cursor = DateKeys.addDays(cursor, -1) }
-        return cursor
-    }
-
-    private static func streak(endingAt key: String, days: Set<String>, logs: [String: DailyLog]) -> Int {
-        var count = 0
-        var cursor = key
-        while days.contains(cursor) {
-            count += 1
-            cursor = previousActiveDay(before: cursor, logs)
-        }
-        return count
     }
 
     private static func week(_ logs: [String: DailyLog], today: String) -> WeekSummary {

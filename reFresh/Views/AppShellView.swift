@@ -21,6 +21,7 @@ struct AppShellView: View {
         .foregroundStyle(AppTheme.text)
         .tint(AppTheme.cyan)
         .ignoresSafeArea(.container, edges: .top)
+        .sheet(isPresented: $store.showsSetup) { SetupView() }
         // Focus rings appear once Tab is pressed, not around whatever is first at launch.
         .focusEffectDisabled(!keyboardNavigating)
         .onChange(of: undoManager, initial: true) { _, manager in store.undoManager = manager }
@@ -93,12 +94,22 @@ struct AppShellView: View {
                 .padding(12)
             }
             arrow("chevron.right", "Next day") { store.shiftDate(1) }
-            if isToday && !resting {
-                pill(store.showsAllRites ? "Guided day" : "All rites", active: false) { store.showsAllRites.toggle() }
-                    .help(store.showsAllRites ? "One step at a time (⌘L)" : "Show every rite at once (⌘L)")
+            if resting { pill("Resting", active: true) { store.setRest(false) }.help("End the rest day") }
+            Menu {
+                Button("Routines, week and sleep…") { store.showsSetup = true }
+                if isToday && !resting { Button("Plan more for today…") { store.showsAllRites = false; store.planning = true } }
+                Button(store.showsAllRites ? "Simple day" : "Show all rites") { store.showsAllRites.toggle() }
+                Divider()
+                Button(resting ? "End the rest day" : "Make it a rest day") { store.setRest(!resting) }
+            } label: {
+                Image(systemName: "ellipsis").font(.system(size: 13, weight: .semibold)).foregroundStyle(AppTheme.mutedText).frame(width: 32, height: 28).contentShape(Rectangle())
             }
-            pill(resting ? "Resting" : "Rest day", active: resting) { store.setRest(!resting) }
-                .help(resting ? "End the rest day" : "Mark this as a rest day. It will not break streaks.")
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("Routines, planning and rest")
+            .accessibilityLabel("More")
         }
     }
 

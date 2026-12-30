@@ -178,6 +178,12 @@ struct TrackerData: Codable, Hashable {
     var calendarSources: [CalendarSource]
     /// The daily basics the user chose. Nil means the default set.
     var essentialIds: [String]?
+    /// Nil means the standard routines, or the ones made from `essentialIds`.
+    var routines: Routines?
+    var weekly: [WeeklyTarget]?
+    var sleep: SleepWindow?
+    /// Habits the user says happen by themselves.
+    var automaticIds: [String]?
     /// Saved as "goals", the name of the first version.
     var pursuits: [Pursuit]
 
@@ -190,7 +196,7 @@ struct TrackerData: Codable, Hashable {
     )
 
     enum CodingKeys: String, CodingKey {
-        case habits, logs, todos, todoTags, calendarSources, essentialIds
+        case habits, logs, todos, todoTags, calendarSources, essentialIds, routines, weekly, sleep, automaticIds
         case pursuits = "goals"
     }
 
@@ -220,6 +226,10 @@ struct TrackerData: Codable, Hashable {
         todoTags = try c.decodeIfPresent([TodoTag].self, forKey: .todoTags) ?? []
         calendarSources = try c.decodeIfPresent([CalendarSource].self, forKey: .calendarSources) ?? []
         essentialIds = try? c.decodeIfPresent([String].self, forKey: .essentialIds)
+        routines = try? c.decodeIfPresent(Routines.self, forKey: .routines)
+        weekly = try? c.decodeIfPresent([WeeklyTarget].self, forKey: .weekly)
+        sleep = try? c.decodeIfPresent(SleepWindow.self, forKey: .sleep)
+        automaticIds = try? c.decodeIfPresent([String].self, forKey: .automaticIds)
         // Not `try?`: pursuits are the user's own writing, so an unreadable list must keep the file, not empty it.
         pursuits = try c.decodeIfPresent([Pursuit].self, forKey: .pursuits) ?? []
     }

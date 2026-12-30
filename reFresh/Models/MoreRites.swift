@@ -107,11 +107,17 @@ enum MoreRites {
                 steps: ["Roll out a mat and take a few slow breaths.", "Move through a few sun salutations.", "Hold two or three poses you find hard.", "Lie flat at the end and do nothing."], guided: true,
                 easy: "Child's pose and one slow forward fold.", effort: .medium)),
         Entry(
-            rite: Rite(id: "rite.football", title: "Football or basketball", detail: "Find a ball and some people.", slot: .day, category: .movement, icon: "soccerball", effects: StatDelta(fog: -8, energy: 12, body: 16, social: 12)),
+            rite: Rite(id: "rite.football", title: "Football", detail: "Find a ball and some people.", slot: .day, category: .movement, icon: "soccerball", effects: StatDelta(fog: -8, energy: 12, body: 16, social: 12)),
             guide: RiteGuide(
                 why: "Chasing a ball is the kind of hard work you forget is hard.",
                 steps: ["Ask in the group chat who is in.", "Warm up before the first sprint.", "Play.", "Fix the next date before everyone leaves."],
-                easy: "Take some shots on your own.", effort: .hard, kind: .workout, daytimeOnly: true, special: true)),
+                easy: "Kick a ball against a wall.", effort: .hard, kind: .workout, daytimeOnly: true, special: true)),
+        Entry(
+            rite: Rite(id: "rite.basketball", title: "Basketball", detail: "Shoot, run, jump, repeat.", slot: .day, category: .movement, icon: "basketball.fill", effects: StatDelta(fog: -8, energy: 12, body: 16, social: 10)),
+            guide: RiteGuide(
+                why: "Sprints, jumps and people in one hour. It is cardio you do not have to talk yourself into.",
+                steps: ["Warm up your ankles, knees and hips.", "Shoot around until you are loose.", "Play.", "Fix the next date before everyone leaves."],
+                easy: "Take some shots on your own.", effort: .hard, kind: .workout, special: true)),
         Entry(
             rite: Rite(id: "rite.racket", title: "Tennis or padel", detail: "Fast feet, quiet mind.", slot: .day, category: .movement, icon: "figure.tennis", effects: StatDelta(fog: -8, energy: 10, focus: 8, body: 14, social: 8)),
             guide: RiteGuide(
@@ -352,7 +358,7 @@ enum MoreRites {
         Entry(
             rite: Rite(id: "rite.warmshower", title: "Warm shower", detail: "Rinse the day off.", slot: .night, category: .care, icon: "shower.fill", effects: StatDelta(fog: -4, body: 6, calm: 12)),
             guide: RiteGuide(
-                why: "Warming up and then cooling down before bed helps many people fall asleep.",
+                why: "Warming up and then cooling down helps many people fall asleep. It works best an hour or two before bed.",
                 steps: ["Keep the bathroom light low.", "Make it warm, not hot.", "Put on clean sleep clothes afterwards."],
                 easy: "Wash your face and feet with warm water.")),
         Entry(
@@ -412,7 +418,7 @@ enum MoreRites {
         Entry(
             rite: Rite(id: "rite.alarm", title: "Set the alarm", detail: "Then stop thinking about it.", slot: .night, category: .prepare, icon: "alarm.fill", effects: StatDelta(calm: 6, discipline: 8)),
             guide: RiteGuide(
-                why: "A steady wake-up time helps your sleep more than a perfect bedtime.",
+                why: "Regular sleep times go with better health, and the wake-up time is the half you can set with a button.",
                 steps: ["Choose the same time as usual.", "Put the alarm out of reach.", "Check it once, not five times."],
                 easy: "Just set it.")),
         Entry(

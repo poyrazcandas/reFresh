@@ -72,7 +72,7 @@ struct Combo: Identifiable, Hashable {
         Combo(kind: .power, title: "Powerhouse", line: "Worked hard, cared for well.", icon: "figure.strengthtraining.traditional", parts: [
             ComboPart(title: "Sports", riteIds: [
                 "3c0e6538-7fda-41a7-b1f7-9784655bcdf5", "7c0b4993-e4b0-4e7e-b669-e62e4af419ab", "26303633-ABCC-46C6-B624-E7AC00002003",
-                "rite.morningworkout", "rite.cycling", "rite.swimming", "rite.homeworkout", "rite.football", "rite.racket",
+                "rite.morningworkout", "rite.cycling", "rite.swimming", "rite.homeworkout", "rite.football", "rite.basketball", "rite.racket",
                 "rite.climbing", "rite.hike", "rite.dance", "rite.martialarts",
             ]),
             ComboPart(title: "Stretching", riteIds: ["9111f7cc-1d71-4fc1-927b-ed632f32d8f5", "rite.morningstretch", "rite.yoga", "rite.movebreak"]),

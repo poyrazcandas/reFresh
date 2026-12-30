@@ -255,8 +255,8 @@ enum PursuitGuide {
     }
 
     /// Up to `limit` of them: different pursuits first, and one hard session at most.
-    static func pick(_ due: [PursuitTask], limit: Int, gentle: Bool, hour: Int) -> [PursuitTask] {
-        var open = due.filter { fits($0, hour: hour) && !(gentle && $0.step.needsRest) }
+    static func pick(_ due: [PursuitTask], limit: Int, gentle: Bool, hour: Int, sleep: SleepWindow = SleepWindow()) -> [PursuitTask] {
+        var open = due.filter { fits($0, hour: hour, sleep: sleep) && !(gentle && $0.step.needsRest) }
         var picked: [PursuitTask] = []
         while picked.count < limit, !open.isEmpty {
             let index = open.firstIndex { task in !picked.contains { $0.pursuit.id == task.pursuit.id } } ?? 0
@@ -267,10 +267,10 @@ enum PursuitGuide {
         return picked
     }
 
-    /// Nothing hard in the evening, and nothing new at bedtime.
-    static func fits(_ task: PursuitTask, hour: Int) -> Bool {
+    /// Nothing hard close to bed, and nothing new at bedtime.
+    static func fits(_ task: PursuitTask, hour: Int, sleep: SleepWindow = SleepWindow()) -> Bool {
         if hour >= 22 || hour < DateKeys.dayStartHour { return false }
-        return !(task.step.needsRest && hour >= 20)
+        return !(task.step.needsRest && sleep.isLateForTraining(hour * 60))
     }
 }
 
@@ -346,8 +346,8 @@ struct PursuitFinding: Identifiable {
                        text: "Close goals mobilize effort better than distant ones alone, and distant ones say what it is for. So a pursuit has short, medium and long term goals.",
                        source: "Bandura & Schunk, 1981; Höchli et al., 2018", link: "https://doi.org/10.3389/fpsyg.2018.01879"),
         PursuitFinding(title: "Decide when and where",
-                       text: "Tying an action to a set moment helped people follow through across 94 studies. So each step can have its days, a time and a place.",
-                       source: "Gollwitzer & Sheeran, 2006", link: "https://cancercontrol.cancer.gov/brp/research/constructs/implementation-intentions"),
+                       text: "Tying an action to a set moment helped across 642 tests. The boost is small to medium, and smaller for exercise. So each step can have its days, a time and a place.",
+                       source: "Sheeran, Listrom & Gollwitzer, 2024", link: "https://doi.org/10.1080/10463283.2024.2334563"),
         PursuitFinding(title: "A few at a time",
                        text: "That kind of planning helps one goal much more than many at once. So three pursuits are active, and a day gets two steps at most.",
                        source: "Dalton & Spiller, 2012", link: "https://doi.org/10.1086/664500"),

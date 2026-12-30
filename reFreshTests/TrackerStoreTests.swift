@@ -87,7 +87,7 @@ final class TrackerStoreTests: XCTestCase {
         store.flushBeforeQuit()
         XCTAssertEqual(Set(try saved().essentialIds ?? []), store.essentials)
 
-        store.setEssentialIds(nil)
+        store.setRoutines(nil)
         XCTAssertEqual(store.essentials, Set(RiteCatalog.defaultEssentials))
     }
 

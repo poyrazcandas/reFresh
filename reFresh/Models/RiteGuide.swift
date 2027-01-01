@@ -151,8 +151,8 @@ enum RiteGuides {
             easy: "One true sentence in \"Best moment today\"."),
         "rite.layout": RiteGuide(
             why: "Mornings go better with fewer decisions in them. Do a few of them tonight.",
-            steps: ["Put out your clothes.", "Pack your bag.", "Set up the first thing you will do."],
-            easy: "Just the clothes."),
+            steps: ["Check tomorrow's weather and plans.", "Put out everything, down to socks and shoes.", "Pack your bag while you are at it."],
+            easy: "Just pick the top."),
         // Weather: no goal here, only what it does and how to recover.
         "rite.doomscroll": RiteGuide(
             why: "It happens to everyone. Marking it is there to explain a foggy day, not to punish you.",

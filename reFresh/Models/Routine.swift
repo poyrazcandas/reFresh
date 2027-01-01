@@ -10,18 +10,20 @@ struct Routines: Codable, Hashable {
         morning: [
             "a7ee3d5e-a056-44bc-8b32-ae6f741c81f4", // Face wash + sunscreen
             "811f066c-cc88-4656-8e7c-f2de212f1cc9", // Brush + water floss
+            "rite.news",
         ],
         day: [
-            "rite.meal",
             "2ac3a37b-3d1d-4fc9-ad38-819e4e586186", // Water
+            "5204b6aa-5c0c-415d-be05-dedb21b7c7cc", // Read a book
             "0245dcd9-e641-4bca-9aa7-8f37b6d8da82", // Meditation
         ],
         night: [
-            "9111f7cc-1d71-4fc1-927b-ed632f32d8f5", // Stretching
             "rite.shower",
-            "0c5e7b00-a1fc-4c88-a2bf-33e5815bc21b", // Night brush + floss
             "531d825c-f7fe-4b5d-ae63-9b6f2a604f2e", // Face wash + lip protection
+            "0c5e7b00-a1fc-4c88-a2bf-33e5815bc21b", // Night brush + floss
             "rite.plan",
+            "rite.layout", // Clothes for tomorrow
+            "9111f7cc-1d71-4fc1-927b-ed632f32d8f5", // Stretching
             "rite.bedontime",
         ]
     )

@@ -17,10 +17,10 @@ final class RoutineTests: XCTestCase {
 
     func testStandardRoutinesNameRealRites() {
         let all = Routines.standard.all
-        XCTAssertEqual(all.count, 11)
-        XCTAssertEqual(Set(all).count, 11)
-        XCTAssertEqual(Routines.standard.night.suffix(2), ["rite.plan", "rite.bedontime"])
-        XCTAssertEqual(all.compactMap(RiteCatalog.rite).filter { !$0.negative }.count, 11)
+        XCTAssertEqual(all.count, 13)
+        XCTAssertEqual(Set(all).count, 13)
+        XCTAssertEqual(Routines.standard.night.last, "rite.bedontime")
+        XCTAssertEqual(all.compactMap(RiteCatalog.rite).filter { !$0.negative }.count, 13)
         XCTAssertTrue(WeeklyTarget.standard.allSatisfy { $0.rite != nil })
     }
 
@@ -140,11 +140,11 @@ final class RoutineStoreTests: XCTestCase {
 
     func testTheFirstTickSettlesThePlanButOldDaysKeepTheirs() async throws {
         let store = try await openStore()
-        XCTAssertEqual(store.displayLog(for: store.todayKey).activePlan?.size, 11)
+        XCTAssertEqual(store.displayLog(for: store.todayKey).activePlan?.size, 13)
         XCTAssertNil(store.log(for: store.todayKey).plan, "Looking at the day saves nothing")
         store.completeRoutine(.morning)
         XCTAssertEqual(store.log(for: store.todayKey).plan?.automatic, true)
-        XCTAssertEqual(DailyProgress.readiness(store.displayLog(for: store.todayKey)), 18)
+        XCTAssertEqual(DailyProgress.readiness(store.displayLog(for: store.todayKey)), 23)
         store.completeRoutine(.night, dateKey: DateKeys.addDays(store.todayKey, -1))
         XCTAssertNotNil(store.log(for: DateKeys.addDays(store.todayKey, -1)).plan)
         store.toggleHabit("rite.walk", dateKey: "2026-05-24")

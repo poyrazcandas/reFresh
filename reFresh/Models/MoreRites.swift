@@ -56,6 +56,12 @@ enum MoreRites {
                 steps: ["Sit upright and breathe out fully.", "Breathe in through your nose, slowly.", "Breathe out for longer than you breathed in.", "Repeat until your shoulders have dropped."], guided: true,
                 easy: "Five slow breaths.")),
         Entry(
+            rite: Rite(id: "rite.news", title: "Morning news", detail: "Know what is going on, then move on.", slot: .morning, category: .mind, icon: "newspaper.fill", effects: StatDelta(focus: 6, social: 4, discipline: 4)),
+            guide: RiteGuide(
+                why: "One set time for the news keeps you informed without checking it all day.",
+                steps: ["Pick one or two sources you trust.", "Read the main stories, not the comments.", "Stop when you have the picture."],
+                easy: "Just the headlines.")),
+        Entry(
             rite: Rite(id: "rite.intention", title: "Set one intention", detail: "What would make today good?", slot: .morning, category: .mind, icon: "target", effects: StatDelta(focus: 10, discipline: 6)),
             guide: RiteGuide(
                 why: "A day with one clear aim is much easier to steer than a day with twenty.",

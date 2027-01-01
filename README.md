@@ -4,7 +4,7 @@ A native macOS daily planner, evolved from [simply](https://github.com/poyrazcan
 
 **Sanctum** is the main screen, and it needs as few clicks as possible. There is nothing to plan or answer first:
 
-- **Three routines** (morning, day, night) hold the things most days need, as a chain where each step cues the next. The one for the current time is open, and one button finishes it. Forgot last night's? One click the next morning.
+- **Three routines** (morning, day, night) hold the things you want to keep every day, as a chain where each step cues the next. The one for the current time is open, and one button finishes it. Forgot last night's? One click the next morning.
 - **This week** has a tile for each thing you do a few times a week, such as gym, basketball and running. One click logs today. Missing a day never lowers the score.
 - Pursuit steps that are due show up below by themselves, at most two a day. **Log something else** finds any other rite by typing.
 

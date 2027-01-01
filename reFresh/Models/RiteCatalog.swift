@@ -90,6 +90,7 @@ extension Rite {
         case "2ac3a37b-3d1d-4fc9-ad38-819e4e586186": return "Water"
         case "0c5e7b00-a1fc-4c88-a2bf-33e5815bc21b": return "Night brush"
         case "531d825c-f7fe-4b5d-ae63-9b6f2a604f2e": return "Face, lip balm"
+        case "rite.layout": return "Clothes"
         case "rite.bedontime": return "Bed on time"
         case "29f867cb-d114-4b44-8726-4166f59e7716": return "Vitamins"
         case "rite.noscroll": return "No scrolling"
@@ -137,7 +138,7 @@ enum RiteCatalog {
         Rite(id: "rite.plan", title: "Plan tomorrow", detail: "Give the next day a spine.", slot: .night, category: .prepare, icon: "calendar", effects: StatDelta(fog: -4, focus: 6, discipline: 12)),
         Rite(id: "rite.screens", title: "Screens down", detail: "Stop feeding the fog.", slot: .night, category: .windDown, icon: "moon.zzz.fill", effects: StatDelta(fog: -10, focus: 6, calm: 12)),
         Rite(id: "rite.journal", title: "Write the day down", detail: "One true line is enough.", slot: .night, category: .windDown, icon: "pencil", effects: StatDelta(fog: -6, calm: 10, discipline: 6)),
-        Rite(id: "rite.layout", title: "Lay out tomorrow", detail: "Clothes, bag, first move.", slot: .night, category: .prepare, icon: "bag.fill", effects: StatDelta(calm: 6, discipline: 10)),
+        Rite(id: "rite.layout", title: "Prepare tomorrow's clothes", detail: "One less decision in the morning.", slot: .night, category: .prepare, icon: "hanger", effects: StatDelta(calm: 6, discipline: 10)),
     ] + MoreRites.rites(.night)
 
     static let weather: [Rite] = [

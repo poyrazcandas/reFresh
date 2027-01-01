@@ -76,9 +76,12 @@ final class RoutineTests: XCTestCase {
 
     func testTimesFollowTheBedtime() {
         var sleep = SleepWindow()
-        XCTAssertFalse(sleep.isLateForCoffee(13 * 60 + 59))
-        XCTAssertTrue(sleep.isLateForCoffee(14 * 60))
-        XCTAssertTrue(sleep.isLateForTraining(19 * 60))
+        XCTAssertFalse(sleep.isLateForCoffee(14 * 60 + 59), "In bed at midnight")
+        XCTAssertTrue(sleep.isLateForCoffee(15 * 60))
+        XCTAssertFalse(sleep.isLateForTraining(19 * 60))
+        XCTAssertTrue(sleep.isLateForTraining(20 * 60))
+        XCTAssertFalse(sleep.isWithin(hours: 0, ofBedAt: 23 * 60 + 59))
+        XCTAssertTrue(sleep.isWithin(hours: 0, ofBedAt: 0))
         sleep.bed = 60 // 01:00
         XCTAssertFalse(sleep.isLateForTraining(20 * 60))
         XCTAssertTrue(sleep.isLateForTraining(21 * 60))

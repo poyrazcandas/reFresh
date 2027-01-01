@@ -105,8 +105,9 @@ struct WeeklyTarget: Codable, Hashable, Identifiable {
 
 /// Usual bed and wake times, as minutes after midnight. Coffee, training and showers are timed from it.
 struct SleepWindow: Codable, Hashable {
-    var bed = 23 * 60
-    var wake = 7 * 60
+    /// Minutes after midnight.
+    var bed = 0
+    var wake = 8 * 60
     /// Hours without coffee before bed.
     var coffeeGap = 9
 
@@ -125,13 +126,13 @@ struct SleepWindow: Codable, Hashable {
     static func text(_ minutes: Int) -> String {
         let clock = (minutes % 1440 + 1440) % 1440
         let date = Calendar.current.date(bySettingHour: clock / 60, minute: clock % 60, second: 0, of: Date()) ?? Date()
-        return date.formatted(date: .omitted, time: .shortened)
+        return date.formatted(.dateTime.hour(.twoDigits(amPM: .abbreviated)).minute(.twoDigits))
     }
 
     /// The one thing worth knowing about tonight's sleep right now.
     func advice(at minutes: Int) -> String {
-        if isWithin(hours: 0, ofBedAt: minutes) { return "Past \(bedText). The rest can wait until tomorrow." }
-        if isWithin(hours: 1, ofBedAt: minutes) { return "In bed by \(bedText)" }
+        if isWithin(hours: 0, ofBedAt: minutes) { return "Past \(bedText). The rest can wait. Up at \(Self.text(wake))" }
+        if isWithin(hours: 1, ofBedAt: minutes) { return "In bed by \(bedText), up at \(Self.text(wake))" }
         if isWithin(hours: 2, ofBedAt: minutes) { return "Good time for a warm shower. In bed by \(bedText)" }
         if isLateForTraining(minutes) { return "Too late for hard training. In bed by \(bedText)" }
         let training = "Hard training before \(Self.text(bed - Self.trainingGap * 60))"
